@@ -7,6 +7,12 @@ services:
       dockerfile: docker/Dockerfile
     # There is no login yet, so only this computer can open the UI.
     ports: ["127.0.0.1:8080:8080"]
+    environment:
+      KAFSCOPE_CLUSTERS_0_NAME: Local
+      KAFSCOPE_CLUSTERS_0_BOOTSTRAP_SERVERS: kafka:9092
+    volumes: ["kafscope-data:/data"]
+    # Docker Desktop has this name built in, Linux needs it here.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       kafka:
         condition: service_healthy
@@ -51,3 +57,4 @@ services:
 
 volumes:
   kafka-data:
+  kafscope-data:

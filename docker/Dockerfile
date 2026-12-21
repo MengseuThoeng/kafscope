@@ -15,10 +15,13 @@ ARG VERSION=dev TARGETOS TARGETARCH
 RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/kafscope ./cmd/kafscope
+RUN mkdir /out/data
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=backend /out/kafscope /kafscope
+# A new volume mounted here takes over the owner, so the app can write to it.
+COPY --from=backend --chown=nonroot:nonroot /out/data /data
 # Inside a container the port is only reachable once it is published.
-ENV KAFSCOPE_ADDR=0.0.0.0:8080
+ENV KAFSCOPE_ADDR=0.0.0.0:8080 KAFSCOPE_DATA_DIR=/data
 EXPOSE 8080
 ENTRYPOINT ["/kafscope"]
