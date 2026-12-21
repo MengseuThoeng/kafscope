@@ -25,7 +25,8 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - The cluster snapshot is shared by the overview, broker and topic pages. The topic list searches, sorts and pages on the server.
 - `service.cache` keeps cluster state for 5 seconds and lets simultaneous requests share one load.
 - In KRaft clusters the controller in the metadata is a random broker. Ask the quorum instead (`quorumLeader`).
-- Browse and live tail use short-lived consumers without a consumer group, so they never change real offsets.
+- Browsing (`internal/kafka/messages.go`) sends plain fetch requests, not a consumer: those say how far they read, so gaps from compaction or transactions can't hang it. It merges all partitions by time and involves no consumer group. Live tail must not use a group either.
+- Brokers confirm changes before they apply them. Wait with `await` in `internal/service/topics.go`, so the next page load shows the change.
 - All API paths start with `/api/v1`. Errors are always `{"error":{"code","message"}}`, with a message a user can act on.
 
 ## Rules that must hold
@@ -54,6 +55,7 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - Frontend code is grouped by feature in `src/features/<name>`. Shared pieces go in `src/components`, primitives in `src/components/ui`.
 - Data read from a cluster uses query keys that start with `['cluster', id]`.
 - Lists use `Table`, failed loads use `QueryError`, states use `StatusDot` with words next to it.
+- Format JSON with `formatJson`. `JSON.parse` rounds 64-bit numbers.
 - Actions that destroy data use `ConfirmDialog` with `typeToConfirm`. List search, sort and page live in the URL.
 - Cluster pages live at `/c/:clusterId/<page>` and use `ClusterPage`, which handles loading and connection errors.
 - Frontend tests use the fake server in `src/test-server.ts`. Kafka tests use `kfake`, plus one real broker with Testcontainers.
@@ -69,7 +71,7 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] 1 Cluster connections
 - [x] 2 Brokers overview
 - [x] 3 Topics, including purge
-- [ ] 4 Message browser
+- [x] 4 Message browser
 - [ ] 5 Live tail
 - [ ] 6 Consumer groups
 - [ ] 7 Produce message
