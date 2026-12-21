@@ -1,0 +1,24 @@
+FROM --platform=$BUILDPLATFORM node:24-alpine AS frontend
+WORKDIR /src
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-fund --no-audit
+COPY frontend/ ./
+RUN npm run build
+
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS backend
+WORKDIR /src
+COPY backend/go.mod backend/go.sum ./
+RUN go mod download
+COPY backend/ ./
+COPY --from=frontend /src/dist ./internal/web/dist
+ARG VERSION=dev TARGETOS TARGETARCH
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/kafscope ./cmd/kafscope
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=backend /out/kafscope /kafscope
+# Inside a container the port is only reachable once it is published.
+ENV KAFSCOPE_ADDR=0.0.0.0:8080
+EXPOSE 8080
+ENTRYPOINT ["/kafscope"]
