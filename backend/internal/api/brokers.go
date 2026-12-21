@@ -54,6 +54,7 @@ type configResponse struct {
 	Value     *string      `json:"value"`
 	Sensitive bool         `json:"sensitive"`
 	Source    kafka.Source `json:"source"`
+	Default   *string      `json:"default"`
 }
 
 func toOverview(o service.Overview) overviewResponse {

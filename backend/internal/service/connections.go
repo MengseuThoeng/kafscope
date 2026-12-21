@@ -3,9 +3,18 @@ package service
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/MengseuThoeng/kafscope/backend/internal/cluster"
 	"github.com/MengseuThoeng/kafscope/backend/internal/kafka"
+)
+
+const (
+	// snapshotTTL keeps several open pages from each asking Kafka.
+	snapshotTTL    = 5 * time.Second
+	requestTimeout = 10 * time.Second
+	// writeTimeout is longer, because a change may have to reach all brokers.
+	writeTimeout = 30 * time.Second
 )
 
 // Connections gives other services a Kafka client for a cluster ID, and turns
@@ -13,11 +22,15 @@ import (
 type Connections struct {
 	clusters *Clusters
 	pool     *kafka.Pool
+	// snapshots is shared by all pages that show cluster state.
+	snapshots *cache[kafka.Snapshot]
 }
 
 func NewConnections(clusters *Clusters, pool *kafka.Pool) *Connections {
+	s := &Connections{clusters: clusters, pool: pool, snapshots: newCache[kafka.Snapshot](snapshotTTL, requestTimeout)}
 	clusters.OnChange(pool.Drop)
-	return &Connections{clusters: clusters, pool: pool}
+	clusters.OnChange(s.snapshots.drop)
+	return s
 }
 
 func (s *Connections) client(ctx context.Context, id string) (*kafka.Client, cluster.Cluster, error) {
@@ -27,6 +40,16 @@ func (s *Connections) client(ctx context.Context, id string) (*kafka.Client, clu
 	}
 	cl, err := s.pool.Get(c)
 	return cl, c, err
+}
+
+// snapshot returns the state of a cluster, at most a few seconds old.
+func (s *Connections) snapshot(ctx context.Context, id string) (kafka.Snapshot, error) {
+	cl, c, err := s.client(ctx, id)
+	if err != nil {
+		return kafka.Snapshot{}, err
+	}
+	snapshot, err := s.snapshots.get(ctx, id, cl.Snapshot)
+	return snapshot, s.explain(ctx, c, err)
 }
 
 // explain finds out why a request failed. A shared client only reports that it
@@ -44,4 +67,29 @@ func (s *Connections) explain(ctx context.Context, c cluster.Cluster, err error)
 		}
 	}
 	return &Error{Code: CodeKafka, Message: kafka.Explain(err)}
+}
+
+// write is the only way to change a cluster, so that read-only mode can't be
+// missed. It also clears cached state.
+func (s *Connections) write(ctx context.Context, id string, f func(context.Context, *kafka.Client) error) error {
+	cl, c, err := s.client(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := writable(c); err != nil {
+		return err
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+	err = f(reqCtx, cl)
+	// Even a failed change may have done something.
+	s.snapshots.drop(id)
+	return s.explain(ctx, c, err)
+}
+
+func writable(c cluster.Cluster) error {
+	if c.ReadOnly {
+		return &Error{Code: CodeReadOnly, Message: c.Name + " is read-only in Kafscope, so nothing was changed."}
+	}
+	return nil
 }

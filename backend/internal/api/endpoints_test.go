@@ -1,0 +1,63 @@
+package api
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/twmb/franz-go/pkg/kfake"
+
+	"github.com/MengseuThoeng/kafscope/backend/internal/cluster"
+	"github.com/MengseuThoeng/kafscope/backend/internal/kafka"
+	"github.com/MengseuThoeng/kafscope/backend/internal/service"
+	"github.com/MengseuThoeng/kafscope/backend/internal/store"
+)
+
+func TestClusterEndpoints(t *testing.T) {
+	k, err := kfake.NewCluster(kfake.NumBrokers(2), kfake.SeedTopics(3, "orders"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer k.Close()
+	st, err := store.Open(t.Context(), t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	pool := kafka.NewPool()
+	defer pool.Close()
+	clusters := service.NewClusters([]cluster.Cluster{{ID: "k", Name: "K", BootstrapServers: k.ListenAddrs()}}, st, kafka.Check)
+	conns := service.NewConnections(clusters, pool)
+	h := New(Options{
+		UI: http.NotFoundHandler(), Clusters: clusters,
+		Brokers: service.NewBrokers(conns), Topics: service.NewTopics(conns),
+	})
+	for _, tc := range []struct {
+		method, path, body, want string
+		status                   int
+	}{
+		{"GET", "k/overview", "", `"health":"healthy","topics":1,"internalTopics":0,"partitions":3,"offlinePartitions":0,"underReplicated":0,"problems":[]`, 200},
+		{"GET", "k/brokers", "", `"online":true`, 200},
+		{"GET", "k/brokers/0/configs", "", `[`, 200},
+		{"GET", "k/brokers/99/configs", "", "broker_not_found", 404},
+		{"GET", "k/brokers/x/configs", "", "invalid_input", 400},
+		{"GET", "nope/overview", "", "cluster_not_found", 404},
+		{"GET", "k/topics?search=ord&sort=-size", "", `"name":"orders","internal":false,"partitions":3`, 200},
+		{"POST", "k/topics", `{"name":"a.b","partitions":2,"replication":1}`, `"name":"a.b"`, 201},
+		{"POST", "k/topics", `{"name":"c","partitions":-1}`, `"field":"partitions"`, 400},
+		{"GET", "k/topics/a.b", "", `"partitionList":[{"id":0`, 200},
+		{"PATCH", "k/topics/a.b/configs", `{"set":{"retention.ms":"5000"}}`, "", 204},
+		{"GET", "k/topics/a.b/configs", "", `"value":"5000"`, 200},
+		{"POST", "k/topics/a.b/purge", `{"confirm":"a.b"}`, `{"removed":0}`, 200},
+		{"DELETE", "k/topics/a.b", `{}`, `"field":"confirm"`, 400},
+		{"DELETE", "k/topics/a.b", `{"confirm":"a.b"}`, "", 204},
+		{"GET", "k/topics/a.b", "", "topic_not_found", 404},
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, newRequest(tc.method, "/api/v1/clusters/"+tc.path, strings.NewReader(tc.body)))
+		if rec.Code != tc.status || !strings.Contains(rec.Body.String(), tc.want) {
+			t.Errorf("%s %s: got %d %s", tc.method, tc.path, rec.Code, rec.Body)
+		}
+	}
+}

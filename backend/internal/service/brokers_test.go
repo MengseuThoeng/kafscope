@@ -63,7 +63,7 @@ func TestOverviewExplainsClusterThatIsDown(t *testing.T) {
 	_, conns, k := setupKafka(t)
 	k.Close()
 	b := NewBrokers(conns)
-	b.overviews.timeout /= 10
+	conns.snapshots.timeout /= 10
 	_, err := b.Overview(t.Context(), "env-fake")
 	wantCode(t, err, CodeUnreachable, "")
 }

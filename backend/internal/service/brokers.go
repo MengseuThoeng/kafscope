@@ -4,15 +4,8 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/MengseuThoeng/kafscope/backend/internal/kafka"
-)
-
-const (
-	// metadataTTL keeps several open pages from each asking Kafka.
-	metadataTTL    = 5 * time.Second
-	requestTimeout = 10 * time.Second
 )
 
 // Health sums up the partitions of a cluster.
@@ -37,27 +30,13 @@ type Overview struct {
 }
 
 // Brokers reports on the brokers and the health of a cluster.
-type Brokers struct {
-	conns     *Connections
-	overviews *cache[Overview]
-}
+type Brokers struct{ conns *Connections }
 
-func NewBrokers(conns *Connections) *Brokers {
-	b := &Brokers{conns: conns, overviews: newCache[Overview](metadataTTL, requestTimeout)}
-	conns.clusters.OnChange(b.overviews.drop)
-	return b
-}
+func NewBrokers(conns *Connections) *Brokers { return &Brokers{conns} }
 
 func (s *Brokers) Overview(ctx context.Context, id string) (Overview, error) {
-	cl, c, err := s.conns.client(ctx, id)
-	if err != nil {
-		return Overview{}, err
-	}
-	o, err := s.overviews.get(ctx, id, func(ctx context.Context) (Overview, error) {
-		snapshot, err := cl.Snapshot(ctx)
-		return assess(snapshot), err
-	})
-	return o, s.conns.explain(ctx, c, err)
+	snapshot, err := s.conns.snapshot(ctx, id)
+	return assess(snapshot), err
 }
 
 func assess(s kafka.Snapshot) Overview {
