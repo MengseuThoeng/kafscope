@@ -2,8 +2,16 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
+
+	"github.com/MengseuThoeng/kafscope/backend/internal/service"
+)
+
+const (
+	maxBody    = 1 << 20
+	unexpected = "Kafscope hit an unexpected error. The server log has the details."
 )
 
 type errorBody struct {
@@ -14,6 +22,55 @@ type errorDetail struct {
 	// Code is stable and meant for programs, Message is shown to the user.
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	// Field is the input that caused the error, such as "sasl.password".
+	Field string `json:"field,omitempty"`
+}
+
+var statusByCode = map[service.Code]int{
+	service.CodeInvalid:     http.StatusBadRequest,
+	service.CodeNotFound:    http.StatusNotFound,
+	service.CodeNameTaken:   http.StatusConflict,
+	service.CodeManaged:     http.StatusConflict,
+	service.CodeUnreachable: http.StatusBadGateway,
+}
+
+// handle turns the result of f into a response with the given success status.
+func handle(status int, f func(*http.Request) (any, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+		v, err := f(r)
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		if status == http.StatusNoContent {
+			w.WriteHeader(status)
+			return
+		}
+		writeJSON(w, status, v)
+	}
+}
+
+func fail(w http.ResponseWriter, r *http.Request, err error) {
+	if r.Context().Err() != nil {
+		return // the browser is gone
+	}
+	if e, ok := errors.AsType[*service.Error](err); ok {
+		writeJSON(w, statusByCode[e.Code], errorBody{errorDetail{string(e.Code), e.Message, e.Field}})
+		return
+	}
+	slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "error", err)
+	writeError(w, http.StatusInternalServerError, "internal", unexpected)
+}
+
+func readJSON(r *http.Request, v any) error {
+	d := json.NewDecoder(r.Body)
+	d.DisallowUnknownFields()
+	if err := d.Decode(v); err != nil {
+		// The decoder's own text can quote the input, so it is not passed on.
+		return &service.Error{Code: service.CodeInvalid, Message: "The request is not valid JSON for this endpoint."}
+	}
+	return nil
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -11,7 +12,13 @@ func newTestAPI(ui http.HandlerFunc) http.Handler {
 	if ui == nil {
 		ui = func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ui")) }
 	}
-	return New(Options{Version: "test", UI: ui})
+	return New(Options{Version: "test", UI: ui, AllowedHosts: []string{"kafscope.lan"}})
+}
+
+func newRequest(method, path string, body io.Reader) *http.Request {
+	req := httptest.NewRequest(method, path, body)
+	req.Host = "localhost:8080"
+	return req
 }
 
 func errorCode(t *testing.T, rec *httptest.ResponseRecorder) string {
@@ -28,7 +35,7 @@ func errorCode(t *testing.T, rec *httptest.ResponseRecorder) string {
 
 func TestHealth(t *testing.T) {
 	rec := httptest.NewRecorder()
-	newTestAPI(nil).ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/health", nil))
+	newTestAPI(nil).ServeHTTP(rec, newRequest("GET", "/api/v1/health", nil))
 	var body map[string]string
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
@@ -48,7 +55,7 @@ func TestErrorsAreJSON(t *testing.T) {
 		{"POST", "/api/v1/health", "method_not_allowed", 405},
 	} {
 		rec := httptest.NewRecorder()
-		newTestAPI(nil).ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
+		newTestAPI(nil).ServeHTTP(rec, newRequest(tc.method, tc.path, nil))
 		if code := errorCode(t, rec); rec.Code != tc.status || code != tc.code {
 			t.Errorf("%s %s: got %d %s", tc.method, tc.path, rec.Code, code)
 		}
@@ -57,14 +64,14 @@ func TestErrorsAreJSON(t *testing.T) {
 
 func TestOtherPathsGoToUI(t *testing.T) {
 	rec := httptest.NewRecorder()
-	newTestAPI(nil).ServeHTTP(rec, httptest.NewRequest("GET", "/topics/orders", nil))
+	newTestAPI(nil).ServeHTTP(rec, newRequest("GET", "/topics/orders", nil))
 	if rec.Body.String() != "ui" {
 		t.Fatalf("got %q", rec.Body)
 	}
 }
 
 func TestCrossOriginWritesAreBlocked(t *testing.T) {
-	req := httptest.NewRequest("POST", "/api/v1/health", nil)
+	req := newRequest("POST", "/api/v1/health", nil)
 	req.Header.Set("Sec-Fetch-Site", "cross-site")
 	rec := httptest.NewRecorder()
 	newTestAPI(nil).ServeHTTP(rec, req)
@@ -76,8 +83,23 @@ func TestCrossOriginWritesAreBlocked(t *testing.T) {
 func TestPanicBecomesJSONError(t *testing.T) {
 	rec := httptest.NewRecorder()
 	newTestAPI(func(http.ResponseWriter, *http.Request) { panic("boom") }).
-		ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+		ServeHTTP(rec, newRequest("GET", "/", nil))
 	if code := errorCode(t, rec); rec.Code != 500 || code != "internal" {
 		t.Fatalf("got %d %s", rec.Code, code)
+	}
+}
+
+func TestHostCheck(t *testing.T) {
+	for host, status := range map[string]int{
+		"localhost:8080": 200, "127.0.0.1:8080": 200, "[::1]:8080": 200, "Kafscope.lan": 200,
+		"evil.example:8080": 403, "localhost.evil.example": 403,
+	} {
+		req := newRequest("GET", "/api/v1/health", nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		newTestAPI(nil).ServeHTTP(rec, req)
+		if rec.Code != status {
+			t.Errorf("%s: want %d, got %d", host, status, rec.Code)
+		}
 	}
 }

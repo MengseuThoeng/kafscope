@@ -15,6 +15,9 @@ import (
 
 	"github.com/MengseuThoeng/kafscope/backend/internal/api"
 	"github.com/MengseuThoeng/kafscope/backend/internal/config"
+	"github.com/MengseuThoeng/kafscope/backend/internal/kafka"
+	"github.com/MengseuThoeng/kafscope/backend/internal/service"
+	"github.com/MengseuThoeng/kafscope/backend/internal/store"
 	"github.com/MengseuThoeng/kafscope/backend/internal/web"
 )
 
@@ -38,9 +41,20 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	db, err := store.Open(ctx, cfg.DataDir, cfg.SecretKey)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+
 	srv := &http.Server{
-		Addr:    cfg.Addr,
-		Handler: api.New(api.Options{Version: version, UI: web.Handler()}),
+		Addr: cfg.Addr,
+		Handler: api.New(api.Options{
+			Version:      version,
+			UI:           web.Handler(),
+			Clusters:     service.NewClusters(cfg.Clusters, db, kafka.Check),
+			AllowedHosts: cfg.AllowedHosts,
+		}),
 		// No WriteTimeout: live streams stay open for as long as the page does.
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
@@ -50,7 +64,7 @@ func run() error {
 
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()
-	slog.Info("Kafscope is running", "addr", cfg.Addr, "version", version)
+	slog.Info("Kafscope is running", "addr", cfg.Addr, "version", version, "data", cfg.DataDir)
 
 	select {
 	case err := <-failed:

@@ -3,18 +3,26 @@ package api
 
 import (
 	"log/slog"
+	"net"
 	"net/http"
 	"runtime/debug"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+
+	"github.com/MengseuThoeng/kafscope/backend/internal/service"
 )
 
 type Options struct {
 	Version string
 	// UI serves everything outside /api.
-	UI http.Handler
+	UI       http.Handler
+	Clusters *service.Clusters
+	// AllowedHosts are host names the API answers to besides localhost and IPs.
+	AllowedHosts []string
 }
 
 // New returns the handler for the whole server.
@@ -23,6 +31,7 @@ func New(opts Options) http.Handler {
 	r.Use(logRequests, recoverPanics, securityHeaders, blockCrossOrigin)
 
 	r.Route("/api", func(r chi.Router) {
+		r.Use(checkHost(opts.AllowedHosts))
 		r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 			writeError(w, http.StatusNotFound, "not_found", "This API endpoint does not exist.")
 		})
@@ -32,6 +41,7 @@ func New(opts Options) http.Handler {
 		r.Get("/v1/health", func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": opts.Version})
 		})
+		r.Route("/v1/clusters", clusterRoutes(opts.Clusters))
 	})
 
 	r.Get("/*", opts.UI.ServeHTTP)
@@ -46,6 +56,28 @@ func blockCrossOrigin(next http.Handler) http.Handler {
 		writeError(w, http.StatusForbidden, "cross_origin", "This request came from another website and was blocked.")
 	}))
 	return p.Handler(next)
+}
+
+// checkHost stops DNS rebinding, where a website points its own name at this
+// server and then counts as the same origin. An IP address can't be rebound.
+func checkHost(allowed []string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			host := r.Host
+			if h, _, err := net.SplitHostPort(host); err == nil {
+				host = h
+			}
+			host = strings.Trim(host, "[]")
+			known := net.ParseIP(host) != nil || strings.EqualFold(host, "localhost") ||
+				slices.ContainsFunc(allowed, func(a string) bool { return strings.EqualFold(a, host) })
+			if !known {
+				writeError(w, http.StatusForbidden, "unknown_host",
+					"Kafscope does not know this address. Add "+host+" to KAFSCOPE_ALLOWED_HOSTS and restart it.")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 func securityHeaders(next http.Handler) http.Handler {
@@ -69,7 +101,7 @@ func recoverPanics(next http.Handler) http.Handler {
 				panic(v)
 			}
 			slog.Error("panic", "path", r.URL.Path, "value", v, "stack", string(debug.Stack()))
-			writeError(w, http.StatusInternalServerError, "internal", "Kafscope hit an unexpected error. The server log has the details.")
+			writeError(w, http.StatusInternalServerError, "internal", unexpected)
 		}()
 		next.ServeHTTP(w, r)
 	})

@@ -1,0 +1,217 @@
+// Package service holds the rules of Kafscope, independent of HTTP.
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"slices"
+	"strings"
+
+	"github.com/MengseuThoeng/kafscope/backend/internal/cluster"
+	"github.com/MengseuThoeng/kafscope/backend/internal/kafka"
+	"github.com/MengseuThoeng/kafscope/backend/internal/store"
+)
+
+type clusterStore interface {
+	List(context.Context) ([]cluster.Cluster, error)
+	Get(context.Context, string) (cluster.Cluster, error)
+	Create(context.Context, cluster.Cluster) error
+	Update(context.Context, cluster.Cluster) error
+	Delete(context.Context, string) error
+}
+
+type checkFunc func(context.Context, cluster.Cluster) (kafka.Status, error)
+
+// Clusters manages cluster connections. Those from the environment come first
+// and can't be changed.
+type Clusters struct {
+	managed []cluster.Cluster
+	store   clusterStore
+	check   checkFunc
+}
+
+func NewClusters(managed []cluster.Cluster, store clusterStore, check checkFunc) *Clusters {
+	return &Clusters{managed: managed, store: store, check: check}
+}
+
+// ClusterInput is a cluster as the user entered it. A nil secret means "keep
+// the saved one", because saved secrets are never sent to the browser.
+type ClusterInput struct {
+	cluster.Cluster
+	Password  *string
+	ClientKey *string
+}
+
+func (s *Clusters) List(ctx context.Context) ([]cluster.Cluster, error) {
+	saved, err := s.store.List(ctx)
+	return slices.Concat(s.managed, saved), err
+}
+
+func (s *Clusters) Get(ctx context.Context, id string) (cluster.Cluster, error) {
+	if i := slices.IndexFunc(s.managed, func(c cluster.Cluster) bool { return c.ID == id }); i >= 0 {
+		return s.managed[i], nil
+	}
+	c, err := s.store.Get(ctx, id)
+	return c, storeError(err)
+}
+
+func (s *Clusters) Create(ctx context.Context, in ClusterInput) (cluster.Cluster, error) {
+	c, err := resolve(in, nil)
+	if err != nil {
+		return c, err
+	}
+	c.ID = strings.ToLower(rand.Text()[:12])
+	if err := s.validate(&c); err != nil {
+		return c, err
+	}
+	return c, storeError(s.store.Create(ctx, c))
+}
+
+func (s *Clusters) Update(ctx context.Context, id string, in ClusterInput) (cluster.Cluster, error) {
+	saved, err := s.editable(ctx, id)
+	if err != nil {
+		return saved, err
+	}
+	c, err := resolve(in, &saved)
+	if err != nil {
+		return c, err
+	}
+	c.ID = id
+	if err := s.validate(&c); err != nil {
+		return c, err
+	}
+	return c, storeError(s.store.Update(ctx, c))
+}
+
+func (s *Clusters) Delete(ctx context.Context, id string) error {
+	if _, err := s.editable(ctx, id); err != nil {
+		return err
+	}
+	return storeError(s.store.Delete(ctx, id))
+}
+
+// Test checks settings that are not saved yet. id is the cluster being edited,
+// or empty for a new one.
+func (s *Clusters) Test(ctx context.Context, id string, in ClusterInput) (kafka.Status, error) {
+	var saved *cluster.Cluster
+	if id != "" {
+		c, err := s.editable(ctx, id)
+		if err != nil {
+			return kafka.Status{}, err
+		}
+		saved = &c
+	}
+	c, err := resolve(in, saved)
+	if err != nil {
+		return kafka.Status{}, err
+	}
+	if err := c.ValidateConnection(); err != nil {
+		return kafka.Status{}, fieldError(err)
+	}
+	return s.run(ctx, c)
+}
+
+// Status checks a saved cluster.
+func (s *Clusters) Status(ctx context.Context, id string) (kafka.Status, error) {
+	c, err := s.Get(ctx, id)
+	if err != nil {
+		return kafka.Status{}, err
+	}
+	return s.run(ctx, c)
+}
+
+func (s *Clusters) run(ctx context.Context, c cluster.Cluster) (kafka.Status, error) {
+	status, err := s.check(ctx, c)
+	if ce, ok := errors.AsType[*kafka.ConnectError](err); ok {
+		return status, &Error{Code: CodeUnreachable, Message: ce.Message}
+	}
+	return status, err
+}
+
+func (s *Clusters) editable(ctx context.Context, id string) (cluster.Cluster, error) {
+	c, err := s.Get(ctx, id)
+	if err == nil && c.Managed {
+		err = &Error{Code: CodeManaged, Message: "This cluster is set by environment variables. Change it there and restart Kafscope."}
+	}
+	return c, err
+}
+
+func (s *Clusters) validate(c *cluster.Cluster) error {
+	if err := c.Validate(); err != nil {
+		return fieldError(err)
+	}
+	for _, m := range s.managed {
+		if strings.EqualFold(m.Name, c.Name) {
+			return storeError(store.ErrNameTaken)
+		}
+	}
+	return nil
+}
+
+// resolve fills in the saved secrets that the user left unchanged.
+//
+// There is no login yet, so anyone who opens the UI can edit a cluster. Without
+// the lessTrusted check they could point it at their own server and be sent the
+// saved password.
+func resolve(in ClusterInput, saved *cluster.Cluster) (cluster.Cluster, error) {
+	c := in.Cluster
+	c.Managed = false
+	c.SASL.Password, c.TLS.ClientKey = "", ""
+	if in.Password != nil {
+		c.SASL.Password = *in.Password
+	}
+	if in.ClientKey != nil {
+		c.TLS.ClientKey = *in.ClientKey
+	}
+	c.Normalize()
+	if saved == nil {
+		return c, nil
+	}
+
+	// A private key is only used to sign, so it never reaches the server.
+	if in.ClientKey == nil && c.TLS.ClientCert != "" {
+		c.TLS.ClientKey = saved.TLS.ClientKey
+	}
+	if in.Password == nil && c.SASL.Mechanism != cluster.NoSASL && saved.SASL.Password != "" {
+		if lessTrusted(c, *saved) {
+			return c, &Error{
+				Code: CodeInvalid, Field: "sasl.password",
+				Message: "Enter the password again, because the servers or their security settings changed.",
+			}
+		}
+		c.SASL.Password = saved.SASL.Password
+	}
+	return c, nil
+}
+
+// lessTrusted reports whether c could send a password somewhere, or in a way,
+// that saved would not.
+func lessTrusted(c, saved cluster.Cluster) bool {
+	for _, s := range c.BootstrapServers {
+		if !slices.Contains(saved.BootstrapServers, s) {
+			return true
+		}
+	}
+	return (saved.TLS.Enabled && !c.TLS.Enabled) ||
+		(c.TLS.SkipVerify && !saved.TLS.SkipVerify) ||
+		c.TLS.CACert != saved.TLS.CACert ||
+		(c.SASL.Mechanism == cluster.Plain && saved.SASL.Mechanism != cluster.Plain)
+}
+
+func fieldError(err error) error {
+	if fe, ok := errors.AsType[*cluster.FieldError](err); ok {
+		return &Error{Code: CodeInvalid, Message: fe.Message, Field: fe.Field}
+	}
+	return err
+}
+
+func storeError(err error) error {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return &Error{Code: CodeNotFound, Message: "This cluster does not exist. It may have been removed."}
+	case errors.Is(err, store.ErrNameTaken):
+		return &Error{Code: CodeNameTaken, Message: "Another cluster already uses this name.", Field: "name"}
+	}
+	return err
+}
