@@ -36,3 +36,47 @@ func TestRejectsBadValues(t *testing.T) {
 		}
 	}
 }
+
+func TestClustersFromEnvironment(t *testing.T) {
+	cfg, err := Load(env(map[string]string{
+		"KAFSCOPE_CLUSTERS_0_NAME":              "Local Dev",
+		"KAFSCOPE_CLUSTERS_0_BOOTSTRAP_SERVERS": "a:9092, b:9092",
+		// A gap in the numbers is fine.
+		"KAFSCOPE_CLUSTERS_2_NAME":              "Prod",
+		"KAFSCOPE_CLUSTERS_2_BOOTSTRAP_SERVERS": "c:9092",
+		"KAFSCOPE_CLUSTERS_2_READ_ONLY":         "true",
+		"KAFSCOPE_CLUSTERS_2_SASL_MECHANISM":    "scram-sha-512",
+		"KAFSCOPE_CLUSTERS_2_SASL_USERNAME":     "u",
+		"KAFSCOPE_CLUSTERS_2_SASL_PASSWORD":     "p",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Clusters) != 2 {
+		t.Fatalf("got %d clusters", len(cfg.Clusters))
+	}
+	local, prod := cfg.Clusters[0], cfg.Clusters[1]
+	if local.ID != "env-local-dev" || len(local.BootstrapServers) != 2 || !local.Managed {
+		t.Errorf("unexpected cluster: %+v", local)
+	}
+	if !prod.ReadOnly || prod.SASL.Mechanism != "SCRAM-SHA-512" {
+		t.Errorf("unexpected cluster: %+v", prod)
+	}
+}
+
+func TestRejectsBadClusters(t *testing.T) {
+	for name, m := range map[string]map[string]string{
+		"no servers":   {"KAFSCOPE_CLUSTERS_0_NAME": "x"},
+		"bad flag":     {"KAFSCOPE_CLUSTERS_0_NAME": "x", "KAFSCOPE_CLUSTERS_0_BOOTSTRAP_SERVERS": "a:1", "KAFSCOPE_CLUSTERS_0_READ_ONLY": "yep"},
+		"missing file": {"KAFSCOPE_CLUSTERS_0_NAME": "x", "KAFSCOPE_CLUSTERS_0_BOOTSTRAP_SERVERS": "a:1", "KAFSCOPE_CLUSTERS_0_TLS_CA_FILE": "/nope"},
+		"same name": {
+			"KAFSCOPE_CLUSTERS_0_NAME": "x", "KAFSCOPE_CLUSTERS_0_BOOTSTRAP_SERVERS": "a:1",
+			"KAFSCOPE_CLUSTERS_1_NAME": "X", "KAFSCOPE_CLUSTERS_1_BOOTSTRAP_SERVERS": "a:1",
+		},
+		"short key": {"KAFSCOPE_SECRET_KEY": "short"},
+	} {
+		if _, err := Load(env(m)); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}
