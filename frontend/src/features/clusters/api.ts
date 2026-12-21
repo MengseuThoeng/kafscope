@@ -55,6 +55,7 @@ export function useSaveCluster(id: string | undefined) {
     onSuccess: async (saved) => {
       // Connects again with the new settings.
       void client.resetQueries({ queryKey: ['cluster-status', saved.id] })
+      client.removeQueries({ queryKey: ['cluster', saved.id] })
       await client.invalidateQueries({ queryKey: clustersQuery.queryKey })
     },
   })
@@ -74,8 +75,7 @@ export function useRemoveCluster() {
       // The list first, or a row that is still on screen asks for the removed cluster.
       await client.invalidateQueries({ queryKey: clustersQuery.queryKey })
       client.removeQueries({ queryKey: ['cluster-status', id] })
+      client.removeQueries({ queryKey: ['cluster', id] })
     },
   })
 }
-
-export const brokerCount = (n: number) => `${n} ${n === 1 ? 'broker' : 'brokers'}`

@@ -19,21 +19,22 @@ const open = (path = '/') =>
     </MemoryRouter>,
   )
 const heading = (name: string, level = 1) => screen.findByRole('heading', { level, name })
+const onCluster = (name: string) => screen.findByRole('button', { name: `Cluster: ${name}` })
 const searchBox = () => screen.findByPlaceholderText('Go to a page or run a command')
 
 test('starts on the first cluster and shows the server version', async () => {
   open()
   await heading('Brokers')
-  await heading('Connected to Local', 2)
+  await onCluster('Local')
   await screen.findByText('Server running, v1')
 })
 
 test('starts on the cluster used last', async () => {
   const { unmount } = open('/c/c2/topics')
-  await heading('Connected to Prod', 2)
+  await onCluster('Prod')
   unmount()
   open()
-  await heading('Connected to Prod', 2)
+  await onCluster('Prod')
 })
 
 test('starts on the cluster list when there are no clusters', async () => {
@@ -50,15 +51,15 @@ test('says when the server is down', async () => {
 
 test('g then t goes to topics of the same cluster', async () => {
   open('/c/c2/brokers')
-  await heading('Connected to Prod', 2)
+  await onCluster('Prod')
   await userEvent.keyboard('gt')
   await heading('Topics')
-  await heading('Connected to Prod', 2)
+  await onCluster('Prod')
 })
 
 test('/ opens search, and choosing a page goes there', async () => {
   open()
-  await heading('Connected to Local', 2)
+  await onCluster('Local')
   await userEvent.keyboard('/')
   await userEvent.type(await searchBox(), 'consum{Enter}')
   await heading('Consumers')
@@ -67,10 +68,10 @@ test('/ opens search, and choosing a page goes there', async () => {
 
 test('search can switch cluster', async () => {
   open()
-  await heading('Connected to Local', 2)
+  await onCluster('Local')
   await userEvent.keyboard('/')
   await userEvent.type(await searchBox(), 'prod{Enter}')
-  await heading('Connected to Prod', 2)
+  await onCluster('Prod')
 })
 
 test('the switcher changes cluster and stays on the page', async () => {
@@ -78,7 +79,7 @@ test('the switcher changes cluster and stays on the page', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Cluster: Local' }))
   await userEvent.click(await screen.findByRole('menuitem', { name: /Prod/ }))
   await heading('Topics')
-  await heading('Connected to Prod', 2)
+  await onCluster('Prod')
 })
 
 test('typing in search does not trigger page shortcuts', async () => {

@@ -5,8 +5,8 @@ import { Button } from '@/components/ui/button'
 import { FormDialog } from '@/components/ui/dialog'
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/field'
 import { ApiError } from '@/lib/api'
+import { plural } from '@/lib/format'
 import {
-  brokerCount,
   clustersQuery,
   useSaveCluster,
   useTestCluster,
@@ -252,7 +252,7 @@ function ClusterForm({ cluster }: { cluster?: Cluster }) {
           {error && !field && <p className="border-l-2 border-destructive pl-3">{error.message}</p>}
           {test.data && (
             <div className="space-y-1 border-l-2 border-success pl-3">
-              <p>Connected. The cluster has {brokerCount(test.data.brokers)}.</p>
+              <p>Connected. The cluster has {plural(test.data.brokers, 'broker')}.</p>
               {test.data.warnings.map((w) => (
                 <p key={w}>{w}</p>
               ))}

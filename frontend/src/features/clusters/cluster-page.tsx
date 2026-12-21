@@ -2,17 +2,20 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { EmptyState, Page } from '@/components/page'
+import { QueryError } from '@/components/query-error'
 import { Button } from '@/components/ui/button'
 import { clustersQuery, statusQuery, type Cluster, type ClusterStatus } from './api'
-import { rememberCluster } from './current-cluster'
+import { clusterPath, rememberCluster } from './current-cluster'
 
 interface Props {
   title: string
+  /** The list this page belongs to, linked before the title. */
+  parent?: { label: string; page: string }
   children: (cluster: Cluster, status: ClusterStatus) => ReactNode
 }
 
 /** A page about the cluster in the address. Shows its content once that cluster answers. */
-export function ClusterPage({ title, children }: Props) {
+export function ClusterPage({ title, parent, children }: Props) {
   const { clusterId = '' } = useParams()
   const clusters = useQuery(clustersQuery)
   const cluster = clusters.data?.find((c) => c.id === clusterId)
@@ -24,11 +27,9 @@ export function ClusterPage({ title, children }: Props) {
   }, [known, clusterId])
 
   return (
-    <Page title={title}>
+    <Page title={title} parent={parent && { label: parent.label, to: clusterPath(clusterId, parent.page) }}>
       {clusters.isError ? (
-        <EmptyState title="Can't load clusters" action={<Retry query={clusters} />}>
-          {clusters.error.message}
-        </EmptyState>
+        <QueryError title="Can't load clusters" query={clusters} />
       ) : clusters.isPending ? null : !cluster ? (
         <EmptyState
           title="This cluster does not exist"
@@ -50,34 +51,22 @@ export function ClusterPage({ title, children }: Props) {
           {children(cluster, status.data)}
         </>
       ) : status.isError ? (
-        <EmptyState
+        <QueryError
           title={`Can't connect to ${cluster.name}`}
-          action={
-            <>
-              <Retry query={status} />
-              {!cluster.managed && (
-                <Button asChild variant="outline">
-                  <Link to={`/clusters/${encodeURIComponent(cluster.id)}/edit`}>Edit connection</Link>
-                </Button>
-              )}
-            </>
+          query={status}
+          actions={
+            !cluster.managed && (
+              <Button asChild variant="outline">
+                <Link to={`/clusters/${encodeURIComponent(cluster.id)}/edit`}>Edit connection</Link>
+              </Button>
+            )
           }
-        >
-          {status.error.message}
-        </EmptyState>
+        />
       ) : (
         <p role="status" className="py-2 text-muted-foreground">
           Connecting to {cluster.name}
         </p>
       )}
     </Page>
-  )
-}
-
-function Retry({ query }: { query: { refetch: () => unknown; isFetching: boolean } }) {
-  return (
-    <Button disabled={query.isFetching} onClick={() => void query.refetch()}>
-      {query.isFetching ? 'Trying again' : 'Try again'}
-    </Button>
   )
 }

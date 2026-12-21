@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, Navigate, Route, Routes } from 'react-router'
 import { AppShell } from '@/components/app-shell'
 import { Page } from '@/components/page'
+import { BrokerPage } from '@/features/brokers/broker-page'
 import { BrokersPage } from '@/features/brokers/brokers-page'
 import { clustersQuery } from '@/features/clusters/api'
 import { ClusterDialog } from '@/features/clusters/cluster-form'
@@ -46,6 +47,7 @@ export function App() {
             <Route path=":clusterId/edit" element={<ClusterDialog />} />
           </Route>
           <Route path="c/:clusterId/brokers" element={<BrokersPage />} />
+          <Route path="c/:clusterId/brokers/:brokerId" element={<BrokerPage />} />
           <Route path="c/:clusterId/topics" element={<TopicsPage />} />
           <Route path="c/:clusterId/consumers" element={<ConsumersPage />} />
           <Route path="c/:clusterId/messages" element={<MessagesPage />} />

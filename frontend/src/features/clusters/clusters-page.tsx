@@ -3,16 +3,19 @@ import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Outlet } from 'react-router'
 import { EmptyState, Page } from '@/components/page'
+import { QueryError } from '@/components/query-error'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/field'
+import { StatusDot } from '@/components/ui/status-dot'
 import { Table } from '@/components/ui/table'
-import { cn } from '@/lib/utils'
-import { brokerCount, clustersQuery, statusQuery, useRemoveCluster, type Cluster } from './api'
+import { plural } from '@/lib/format'
+import { clustersQuery, statusQuery, useRemoveCluster, type Cluster } from './api'
 import { clusterPath } from './current-cluster'
 
 export function ClustersPage() {
-  const { data: clusters, error, isFetching, refetch } = useQuery(clustersQuery)
+  const query = useQuery(clustersQuery)
+  const clusters = query.data
   const [search, setSearch] = useState('')
   const [removing, setRemoving] = useState<Cluster>()
 
@@ -31,17 +34,8 @@ export function ClustersPage() {
 
   return (
     <Page title="Clusters" actions={clusters?.length ? addButton : undefined}>
-      {!clusters && error ? (
-        <EmptyState
-          title="Can't load clusters"
-          action={
-            <Button disabled={isFetching} onClick={() => void refetch()}>
-              Try again
-            </Button>
-          }
-        >
-          {error.message}
-        </EmptyState>
+      {!clusters && query.isError ? (
+        <QueryError title="Can't load clusters" query={query} />
       ) : clusters?.length === 0 ? (
         <EmptyState title="Connect your first cluster" action={addButton}>
           Add the address of a Kafka cluster to browse its topics, messages and consumer groups.
@@ -61,8 +55,8 @@ export function ClustersPage() {
             <p className="text-muted-foreground">No cluster matches that search.</p>
           ) : (
             <Table className="min-w-2xl">
-              <thead className="border-b text-xs text-muted-foreground">
-                <tr className="*:h-8 *:pr-6 *:font-medium">
+              <thead>
+                <tr>
                   <th scope="col">Name</th>
                   <th scope="col">Status</th>
                   <th scope="col">Bootstrap servers</th>
@@ -95,7 +89,7 @@ function security({ tls, sasl }: Cluster) {
 
 function ClusterRow({ cluster: c, onRemove }: { cluster: Cluster; onRemove: () => void }) {
   return (
-    <tr className="border-b align-top *:py-2.5 *:pr-6 hover:bg-muted/50">
+    <tr>
       <td>
         <Link to={clusterPath(c.id, 'brokers')} className="font-medium underline-offset-4 hover:underline">
           {c.name}
@@ -134,12 +128,12 @@ function ClusterRow({ cluster: c, onRemove }: { cluster: Cluster; onRemove: () =
 function StatusCell({ id }: { id: string }) {
   const { data, error } = useQuery({ ...statusQuery(id), refetchInterval: 30_000 })
   // An error after a success means the cluster went away.
-  const color = error ? 'bg-destructive' : !data ? 'bg-muted-foreground' : data.warnings.length ? 'bg-ring' : 'bg-success'
+  const tone = error ? 'bad' : !data ? 'unknown' : data.warnings.length ? 'warning' : 'good'
   return (
     <div className="flex items-start gap-2">
-      <span className={cn('mt-1.5 size-2 shrink-0 rounded-full', color)} />
+      <StatusDot tone={tone} className="mt-1.5" />
       <div>
-        {error ? 'Not connected' : data ? `Connected, ${brokerCount(data.brokers)}` : 'Connecting'}
+        {error ? 'Not connected' : data ? `Connected, ${plural(data.brokers, 'broker')}` : 'Connecting'}
         {(error ? [error.message] : (data?.warnings ?? [])).map((text) => (
           <p key={text} title={text} className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
             {text}

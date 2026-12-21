@@ -34,7 +34,7 @@ test('adds a cluster and opens it', async () => {
   screen.getByText(/sends the password unencrypted/)
   await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add cluster' }))
 
-  await screen.findByRole('heading', { name: 'Connected to Prod' })
+  await screen.findByRole('button', { name: 'Cluster: Prod' })
   expect(requests.find((r) => r.route === 'POST /clusters')?.body).toMatchObject({
     name: 'Prod',
     bootstrapServers: ['a:9092', 'b:9092', 'c:9092'],

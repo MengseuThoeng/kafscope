@@ -1,4 +1,5 @@
 import { vi } from 'vitest'
+import type { Broker, Config, Overview } from '@/features/brokers/api'
 import type { Cluster, ClusterRequest } from '@/features/clusters/api'
 
 export const cluster = (over: Partial<Cluster> = {}): Cluster => ({
@@ -11,6 +12,39 @@ export const cluster = (over: Partial<Cluster> = {}): Cluster => ({
   sasl: { mechanism: '', username: '', hasPassword: false },
   ...over,
 })
+
+export const overview = (over: Partial<Overview> = {}): Overview => ({
+  clusterId: 'k',
+  controller: 1,
+  health: 'healthy',
+  topics: 4,
+  internalTopics: 1,
+  partitions: 63,
+  offlinePartitions: 0,
+  underReplicated: 0,
+  problems: [],
+  ...over,
+})
+
+export const broker = (over: Partial<Broker> = {}): Broker => ({
+  id: 1,
+  online: true,
+  controller: false,
+  address: 'kafka:9092',
+  rack: '',
+  version: 'v4.1',
+  leaders: 63,
+  replicas: 63,
+  outOfSync: 0,
+  sizeBytes: 1536,
+  ...over,
+})
+
+const configs: Config[] = [
+  { name: 'log.dirs', value: '/data', sensitive: false, source: 'static' },
+  { name: 'log.retention.hours', value: '168', sensitive: false, source: 'default' },
+  { name: 'ssl.key.password', value: null, sensitive: true, source: 'default' },
+]
 
 type Reply = { status?: number; body?: unknown }
 
@@ -31,6 +65,9 @@ export function startServer(clusters: Cluster[], replies: Record<string, Reply> 
       if (route.endsWith('/status') || route === 'POST /clusters/test') {
         return Response.json({ clusterId: 'k', brokers: 1, warnings: [] })
       }
+      if (route.endsWith('/overview')) return Response.json(overview())
+      if (route.endsWith('/brokers')) return Response.json([broker({ controller: true })])
+      if (route.endsWith('/configs')) return Response.json(configs)
       if (route === 'POST /clusters') {
         clusters.push(cluster({ id: 'new', name: body.name }))
         return Response.json(clusters.at(-1), { status: 201 })
