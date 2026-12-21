@@ -43,6 +43,8 @@ export interface Config {
   value: string | null
   sensitive: boolean
   source: 'default' | 'static' | 'dynamic_broker' | 'dynamic_cluster' | 'topic' | 'other'
+  /** What applies when a topic does not set its own value, or null if Kafka did not tell. */
+  default: string | null
 }
 
 // Starts with ['cluster', id], so that editing a cluster can reset everything read from it.

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './app'
-import { cluster, startServer } from './test-server'
+import { cluster, startServer, topic, topicPage } from './test-server'
 
 beforeEach(() => {
   localStorage.clear()
@@ -20,7 +20,7 @@ const open = (path = '/') =>
   )
 const heading = (name: string, level = 1) => screen.findByRole('heading', { level, name })
 const onCluster = (name: string) => screen.findByRole('button', { name: `Cluster: ${name}` })
-const searchBox = () => screen.findByPlaceholderText('Go to a page or run a command')
+const searchBox = () => screen.findByPlaceholderText('Go to a topic or page, or run a command')
 
 test('starts on the first cluster and shows the server version', async () => {
   open()
@@ -104,4 +104,15 @@ test('unknown pages and clusters say so', async () => {
   unmount()
   open('/c/nope/topics')
   await heading('This cluster does not exist', 2)
+})
+
+test('search finds topics of the current cluster', async () => {
+  const user = userEvent.setup()
+  startServer([cluster()], { 'GET /clusters/c1/topics?search=ord&pageSize=6': { body: topicPage([topic()]) } })
+  open('/c/c1/brokers')
+  await screen.findByRole('heading', { name: 'All partitions are in sync' })
+  await user.keyboard('{Control>}k{/Control}')
+  await user.type(await screen.findByPlaceholderText(/Go to a topic/), 'ord')
+  await user.click(await screen.findByText('orders'))
+  await screen.findByRole('heading', { name: 'orders' })
 })

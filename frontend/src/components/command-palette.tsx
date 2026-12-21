@@ -1,10 +1,12 @@
 import { Command } from 'cmdk'
 import { useQuery } from '@tanstack/react-query'
-import { Database, MoonStar, Plus, Search, Settings2, Sun } from 'lucide-react'
+import { Database, MoonStar, Plus, Search, Rows3, Settings2, Sun } from 'lucide-react'
 import { Dialog } from 'radix-ui'
+import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { clustersQuery } from '@/features/clusters/api'
 import { clusterPath, useCurrentCluster } from '@/features/clusters/current-cluster'
+import { topicsQuery } from '@/features/topics/api'
 import { toggleTheme, useTheme } from '@/lib/theme'
 import { navItems } from './nav'
 import { Kbd } from './ui/kbd'
@@ -23,13 +25,29 @@ export function CommandPalette({ open, onOpenChange }: Props) {
   const current = useCurrentCluster()
   const { data: clusters = [] } = useQuery(clustersQuery)
 
+  const [text, setText] = useState('')
+  const search = text.trim()
+  const topics = useQuery({
+    ...topicsQuery(current?.id ?? '', { search, pageSize: 6 }),
+    enabled: open && !!current && search.length > 1,
+    refetchInterval: false,
+  })
+  const found = search.length > 1 ? (topics.data?.topics ?? []) : []
+
   const run = (action: () => void) => () => {
     onOpenChange(false)
+    setText('')
     action()
   }
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        onOpenChange(next)
+        setText('')
+      }}
+    >
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50" />
         <Dialog.Content
@@ -41,7 +59,9 @@ export function CommandPalette({ open, onOpenChange }: Props) {
             <div className="flex items-center gap-2.5 border-b px-4">
               <Search className="size-4 text-muted-foreground" />
               <Command.Input
-                placeholder="Go to a page or run a command"
+                value={text}
+                onValueChange={setText}
+                placeholder="Go to a topic or page, or run a command"
                 className="h-11 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
               />
             </div>
@@ -63,6 +83,18 @@ export function CommandPalette({ open, onOpenChange }: Props) {
                   </span>
                 </Command.Item>
               ))}
+              {current &&
+                found.map((t) => (
+                  <Command.Item
+                    key={t.name}
+                    value={`Topic ${t.name}`}
+                    className={itemClass}
+                    onSelect={run(() => void navigate(clusterPath(current.id, `topics/${encodeURIComponent(t.name)}`)))}
+                  >
+                    <Rows3 />
+                    <span className="truncate font-mono text-[13px]">{t.name}</span>
+                  </Command.Item>
+                ))}
               {clusters
                 .filter((c) => c.id !== current?.id)
                 .map((c) => (

@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react'
+import { Link, useParams } from 'react-router'
+import { Fact, Facts } from '@/components/facts'
+import { clusterPath } from '@/features/clusters/current-cluster'
 import { StatusDot, type Tone } from '@/components/ui/status-dot'
 import { Table } from '@/components/ui/table'
 import { formatNumber, plural } from '@/lib/format'
@@ -32,7 +34,8 @@ export function ClusterHealth({ overview: o }: { overview: Overview }) {
         {title}
       </h2>
       <p className="mt-1 max-w-[70ch] text-muted-foreground">{text}</p>
-      <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-3">
+      <div className="mt-4">
+      <Facts>
         <Fact label="Controller">{o.controller === null ? 'Unknown' : `Node ${o.controller}`}</Fact>
         <Fact label="Topics">
           {formatNumber(o.topics)}
@@ -42,19 +45,14 @@ export function ClusterHealth({ overview: o }: { overview: Overview }) {
         <Fact label="Cluster ID">
           <span className="font-mono text-[13px] break-all">{o.clusterId}</span>
         </Fact>
-      </dl>
+      </Facts>
+      </div>
     </section>
   )
 }
 
-const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div>
-    <dt className="text-xs text-muted-foreground">{label}</dt>
-    <dd className="mt-0.5">{children}</dd>
-  </div>
-)
-
 export function Problems({ overview: o }: { overview: Overview }) {
+  const { clusterId = '' } = useParams()
   const total = o.offlinePartitions + o.underReplicated
   if (total === 0) return null
   return (
@@ -75,7 +73,14 @@ export function Problems({ overview: o }: { overview: Overview }) {
         <tbody>
           {o.problems.map((p) => (
             <tr key={`${p.topic}-${p.partition}`}>
-              <td className="font-mono text-[13px] break-all">{p.topic}</td>
+              <td className="font-mono text-[13px] break-all">
+                <Link
+                  to={clusterPath(clusterId, `topics/${encodeURIComponent(p.topic)}`)}
+                  className="underline-offset-4 hover:underline"
+                >
+                  {p.topic}
+                </Link>
+              </td>
               <td className="text-right tabular-nums">{p.partition}</td>
               <td>
                 <span className="flex items-center gap-2 whitespace-nowrap">

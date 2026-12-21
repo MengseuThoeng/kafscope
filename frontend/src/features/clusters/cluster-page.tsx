@@ -11,11 +11,13 @@ interface Props {
   title: string
   /** The list this page belongs to, linked before the title. */
   parent?: { label: string; page: string }
+  /** Shown next to the title once the cluster answers. */
+  actions?: (cluster: Cluster) => ReactNode
   children: (cluster: Cluster, status: ClusterStatus) => ReactNode
 }
 
 /** A page about the cluster in the address. Shows its content once that cluster answers. */
-export function ClusterPage({ title, parent, children }: Props) {
+export function ClusterPage({ title, parent, actions, children }: Props) {
   const { clusterId = '' } = useParams()
   const clusters = useQuery(clustersQuery)
   const cluster = clusters.data?.find((c) => c.id === clusterId)
@@ -27,7 +29,11 @@ export function ClusterPage({ title, parent, children }: Props) {
   }, [known, clusterId])
 
   return (
-    <Page title={title} parent={parent && { label: parent.label, to: clusterPath(clusterId, parent.page) }}>
+    <Page
+      title={title}
+      parent={parent && { label: parent.label, to: clusterPath(clusterId, parent.page) }}
+      actions={cluster && status.data && actions?.(cluster)}
+    >
       {clusters.isError ? (
         <QueryError title="Can't load clusters" query={clusters} />
       ) : clusters.isPending ? null : !cluster ? (

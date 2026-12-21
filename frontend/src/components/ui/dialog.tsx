@@ -1,8 +1,9 @@
 import { X } from 'lucide-react'
 import { AlertDialog as AlertPrimitive, Dialog as DialogPrimitive } from 'radix-ui'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from './button'
+import { Field, Input } from './field'
 
 const overlayClass = 'fixed inset-0 z-40 bg-black/50'
 const contentClass =
@@ -37,14 +38,27 @@ export function FormDialog({ title, onClose, children }: { title: string; onClos
 interface ConfirmProps {
   title: string
   description: ReactNode
+  /** The user has to type this first, for actions that destroy data. */
+  typeToConfirm?: string
   action: string
   pending: boolean
   error?: string
-  onConfirm: () => void
+  onConfirm: (typed: string) => void
   onClose: () => void
 }
 
-export function ConfirmDialog({ title, description, action, pending, error, onConfirm, onClose }: ConfirmProps) {
+export function ConfirmDialog({
+  title,
+  description,
+  typeToConfirm,
+  action,
+  pending,
+  error,
+  onConfirm,
+  onClose,
+}: ConfirmProps) {
+  const [typed, setTyped] = useState('')
+  const blocked = pending || (typeToConfirm !== undefined && typed !== typeToConfirm)
   return (
     <AlertPrimitive.Root open onOpenChange={(open) => !open && onClose()}>
       <AlertPrimitive.Portal>
@@ -54,6 +68,31 @@ export function ConfirmDialog({ title, description, action, pending, error, onCo
           <AlertPrimitive.Description className="mt-1.5 leading-relaxed text-muted-foreground">
             {description}
           </AlertPrimitive.Description>
+          {typeToConfirm !== undefined && (
+            <form
+              className="mt-4"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!blocked) onConfirm(typed)
+              }}
+            >
+              <Field
+                label="Type the name to confirm"
+                hint={<span className="font-mono break-all select-all">{typeToConfirm}</span>}
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="font-mono text-[13px]"
+                    value={typed}
+                    onChange={(e) => setTyped(e.target.value)}
+                  />
+                )}
+              </Field>
+            </form>
+          )}
           {error && (
             <p role="alert" className="mt-3 text-destructive">
               {error}
@@ -64,7 +103,7 @@ export function ConfirmDialog({ title, description, action, pending, error, onCo
               <Button variant="outline">Cancel</Button>
             </AlertPrimitive.Cancel>
             {/* A plain button, so the dialog stays open if the action fails. */}
-            <Button variant="destructive" disabled={pending} onClick={onConfirm}>
+            <Button variant="destructive" disabled={blocked} onClick={() => onConfirm(typed)}>
               {action}
             </Button>
           </div>

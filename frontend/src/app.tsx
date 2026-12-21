@@ -11,6 +11,7 @@ import { ClustersPage } from '@/features/clusters/clusters-page'
 import { clusterPath, useCurrentCluster } from '@/features/clusters/current-cluster'
 import { ConsumersPage } from '@/features/consumers/consumers-page'
 import { MessagesPage } from '@/features/messages/messages-page'
+import { TopicPage } from '@/features/topics/topic-page'
 import { TopicsPage } from '@/features/topics/topics-page'
 
 function NotFoundPage() {
@@ -49,6 +50,7 @@ export function App() {
           <Route path="c/:clusterId/brokers" element={<BrokersPage />} />
           <Route path="c/:clusterId/brokers/:brokerId" element={<BrokerPage />} />
           <Route path="c/:clusterId/topics" element={<TopicsPage />} />
+          <Route path="c/:clusterId/topics/:topic" element={<TopicPage />} />
           <Route path="c/:clusterId/consumers" element={<ConsumersPage />} />
           <Route path="c/:clusterId/messages" element={<MessagesPage />} />
           <Route path="*" element={<NotFoundPage />} />

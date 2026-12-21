@@ -1,6 +1,7 @@
 import { vi } from 'vitest'
 import type { Broker, Config, Overview } from '@/features/brokers/api'
-import type { Cluster, ClusterRequest } from '@/features/clusters/api'
+import type { Cluster } from '@/features/clusters/api'
+import type { Topic, TopicDetails, TopicPage } from '@/features/topics/api'
 
 export const cluster = (over: Partial<Cluster> = {}): Cluster => ({
   id: 'c1',
@@ -41,16 +42,41 @@ export const broker = (over: Partial<Broker> = {}): Broker => ({
 })
 
 const configs: Config[] = [
-  { name: 'log.dirs', value: '/data', sensitive: false, source: 'static' },
-  { name: 'log.retention.hours', value: '168', sensitive: false, source: 'default' },
-  { name: 'ssl.key.password', value: null, sensitive: true, source: 'default' },
+  { name: 'log.dirs', value: '/data', sensitive: false, source: 'static', default: null },
+  { name: 'log.retention.hours', value: '168', sensitive: false, source: 'default', default: null },
+  { name: 'ssl.key.password', value: null, sensitive: true, source: 'default', default: null },
 ]
+
+export const topic = (over: Partial<Topic> = {}): Topic => ({
+  name: 'orders',
+  internal: false,
+  partitions: 1,
+  replication: 1,
+  offline: 0,
+  underReplicated: 0,
+  sizeBytes: 2048,
+  ...over,
+})
+
+export const topicPage = (topics: Topic[], over: Partial<TopicPage> = {}): TopicPage => ({
+  topics,
+  total: topics.length,
+  page: 1,
+  pageSize: 50,
+  ...over,
+})
+
+export const topicDetails = (over: Partial<TopicDetails> = {}): TopicDetails => ({
+  ...topic(),
+  partitionList: [{ id: 0, leader: 1, replicas: [1], inSync: [1], start: 100, end: 1600, sizeBytes: 2048 }],
+  ...over,
+})
 
 type Reply = { status?: number; body?: unknown }
 
 /** Replaces fetch with a small Kafscope server. `replies` overrides routes such as `GET /clusters/c1/status`. */
 export function startServer(clusters: Cluster[], replies: Record<string, Reply> = {}) {
-  const requests: { route: string; body?: ClusterRequest }[] = []
+  const requests: { route: string; body?: any }[] = []
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -59,6 +85,7 @@ export function startServer(clusters: Cluster[], replies: Record<string, Reply> 
       requests.push({ route, body })
 
       const reply = replies[route]
+      if (reply?.status === 204) return new Response(null, { status: 204 })
       if (reply) return Response.json(reply.body, { status: reply.status })
       if (route === 'GET /health') return Response.json({ status: 'ok', version: 'v1' })
       if (route === 'GET /clusters') return Response.json(clusters)
@@ -67,6 +94,8 @@ export function startServer(clusters: Cluster[], replies: Record<string, Reply> 
       }
       if (route.endsWith('/overview')) return Response.json(overview())
       if (route.endsWith('/brokers')) return Response.json([broker({ controller: true })])
+      if (route.includes('/topics?')) return Response.json(topicPage([topic()]))
+      if (/^GET .*\/topics\/[^/]+$/.test(route)) return Response.json(topicDetails())
       if (route.endsWith('/configs')) return Response.json(configs)
       if (route === 'POST /clusters') {
         clusters.push(cluster({ id: 'new', name: body.name }))

@@ -1,7 +1,9 @@
 import { Fragment, useState } from 'react'
 import type { Config } from '@/features/brokers/api'
-import { formatNumber } from '@/lib/format'
+import { explainSetting, formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { Pencil } from 'lucide-react'
+import { Button } from './ui/button'
 import { Checkbox, Input } from './ui/field'
 import { Table } from './ui/table'
 
@@ -23,8 +25,14 @@ const withBreaks = (name: string) =>
     </Fragment>
   ))
 
-/** Settings of a broker, with search by name or value. */
-export function ConfigTable({ configs }: { configs: Config[] }) {
+interface Props {
+  configs: Config[]
+  /** Adds a button to each setting that can be edited. */
+  onEdit?: (config: Config) => void
+}
+
+/** Settings of a broker or topic, with search by name or value. */
+export function ConfigTable({ configs, onEdit }: Props) {
   const [search, setSearch] = useState('')
   const [changedOnly, setChangedOnly] = useState(false)
 
@@ -69,6 +77,11 @@ export function ConfigTable({ configs }: { configs: Config[] }) {
               <th scope="col" className="w-44">
                 Source
               </th>
+              {onEdit && (
+                <th scope="col" className="w-10">
+                  <span className="sr-only">Actions</span>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -81,8 +94,24 @@ export function ConfigTable({ configs }: { configs: Config[] }) {
                       {c.sensitive ? 'Hidden by Kafka' : c.value === '' ? 'Empty' : 'Not set'}
                     </span>
                   )}
+                  <Meaning config={c} />
                 </td>
                 <td className={cn(c.source === 'default' && 'text-muted-foreground')}>{sources[c.source]}</td>
+                {onEdit && (
+                  <td>
+                    {!c.sensitive && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="-my-1.5"
+                        aria-label={`Edit ${c.name}`}
+                        onClick={() => onEdit(c)}
+                      >
+                        <Pencil />
+                      </Button>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -90,4 +119,9 @@ export function ConfigTable({ configs }: { configs: Config[] }) {
       )}
     </>
   )
+}
+
+function Meaning({ config }: { config: Config }) {
+  const text = explainSetting(config.name, config.value ?? '')
+  return text && <span className="ml-2 font-sans text-xs text-muted-foreground">{text}</span>
 }
