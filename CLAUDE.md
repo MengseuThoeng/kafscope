@@ -21,6 +21,8 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - `kafka.Check` tests a connection step by step and explains failures. Put new connection errors in `internal/kafka/errors.go`.
 - `kafka.Pool` holds one shared client per cluster. New services get it from `service.Connections`, whose `explain` turns Kafka errors into user messages. Register per-cluster caches with `Clusters.OnChange` so edits clear them.
 - Shared clients dial through `skipDialer`, so a dead bootstrap server does not slow down every request.
+- Every change to a cluster goes through `Connections.write`. It rejects read-only clusters and clears the cached state.
+- The cluster snapshot is shared by the overview, broker and topic pages. The topic list searches, sorts and pages on the server.
 - `service.cache` keeps cluster state for 5 seconds and lets simultaneous requests share one load.
 - In KRaft clusters the controller in the metadata is a random broker. Ask the quorum instead (`quorumLeader`).
 - Browse and live tail use short-lived consumers without a consumer group, so they never change real offsets.
@@ -52,6 +54,7 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - Frontend code is grouped by feature in `src/features/<name>`. Shared pieces go in `src/components`, primitives in `src/components/ui`.
 - Data read from a cluster uses query keys that start with `['cluster', id]`.
 - Lists use `Table`, failed loads use `QueryError`, states use `StatusDot` with words next to it.
+- Actions that destroy data use `ConfirmDialog` with `typeToConfirm`. List search, sort and page live in the URL.
 - Cluster pages live at `/c/:clusterId/<page>` and use `ClusterPage`, which handles loading and connection errors.
 - Frontend tests use the fake server in `src/test-server.ts`. Kafka tests use `kfake`, plus one real broker with Testcontainers.
 - Use the colour tokens in `src/index.css`, never raw colours in components. Check dark and light.
@@ -65,7 +68,7 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] 0 Setup: repo, compose, sample data, app shell
 - [x] 1 Cluster connections
 - [x] 2 Brokers overview
-- [ ] 3 Topics, including purge
+- [x] 3 Topics, including purge
 - [ ] 4 Message browser
 - [ ] 5 Live tail
 - [ ] 6 Consumer groups
