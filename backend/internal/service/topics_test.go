@@ -117,3 +117,26 @@ func TestReadOnlyRejectsEveryWrite(t *testing.T) {
 		t.Errorf("reading should still work, got %+v, %v", p, err)
 	}
 }
+
+func TestAlterIsVisibleAtOnce(t *testing.T) {
+	_, conns, _ := setupKafka(t, kfake.SeedTopics(1, "orders"))
+	s, ctx := NewTopics(conns), t.Context()
+	isSet := func() bool {
+		configs, err := s.Configs(ctx, "env-fake", "orders")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return !applied(configs, nil, []string{"retention.ms"})
+	}
+	start := time.Now()
+	if err := s.Alter(ctx, "env-fake", "orders", map[string]string{"retention.ms": "5000"}, nil); err != nil || !isSet() {
+		t.Errorf("the setting should be set, got %v", err)
+	}
+	if err := s.Alter(ctx, "env-fake", "orders", nil, []string{"retention.ms"}); err != nil || isSet() {
+		t.Errorf("the setting should be reset, got %v", err)
+	}
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("took %s", took)
+	}
+	wantCode(t, s.Alter(ctx, "env-fake", "orders", nil, nil), CodeInvalid, "")
+}

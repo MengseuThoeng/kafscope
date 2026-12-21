@@ -181,8 +181,27 @@ func (s *Topics) Alter(ctx context.Context, id, topic string, set map[string]str
 		if errors.Is(err, kerr.InvalidConfig) {
 			return &Error{Code: CodeInvalid, Field: "value", Message: kafka.Explain(err)}
 		}
-		return topicError(topic, err)
+		if err != nil {
+			return topicError(topic, err)
+		}
+		await(ctx, func(ctx context.Context) bool {
+			configs, err := cl.TopicConfigs(ctx, topic)
+			return err == nil && applied(configs, set, reset)
+		})
+		return nil
 	})
+}
+
+func applied(configs []kafka.Config, set map[string]string, reset []string) bool {
+	for _, c := range configs {
+		if want, ok := set[c.Name]; ok && (c.Source != kafka.SourceTopic || c.Value != nil && *c.Value != want) {
+			return false
+		}
+		if c.Source == kafka.SourceTopic && slices.Contains(reset, c.Name) {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Topics) checkDestructive(ctx context.Context, cl *kafka.Client, topic, confirm string) error {
@@ -199,21 +218,26 @@ func (s *Topics) checkDestructive(ctx context.Context, cl *kafka.Client, topic, 
 	return nil
 }
 
-// awaitTopic waits until a change is visible, so that the next page load shows
-// it. Brokers learn about new and deleted topics a moment later. It gives up
-// quietly, because the change itself has worked.
-func awaitTopic(ctx context.Context, cl *kafka.Client, name string, want bool) {
+// await waits until a change is visible, so that the next page load shows it.
+// Brokers confirm changes a moment before they apply them. It gives up quietly,
+// because the change itself has worked.
+func await(ctx context.Context, visible func(context.Context) bool) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	for ctx.Err() == nil {
-		if exists, err := cl.TopicExists(ctx, name); err == nil && exists == want {
-			return
-		}
+	for !visible(ctx) {
 		select {
 		case <-ctx.Done():
+			return
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
+}
+
+func awaitTopic(ctx context.Context, cl *kafka.Client, name string, want bool) {
+	await(ctx, func(ctx context.Context) bool {
+		exists, err := cl.TopicExists(ctx, name)
+		return err == nil && exists == want
+	})
 }
 
 func topicError(topic string, err error) error {
