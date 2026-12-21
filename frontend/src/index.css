@@ -1,0 +1,83 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/instrument-sans';
+@import '@fontsource-variable/jetbrains-mono';
+
+@custom-variant dark (&:is(.dark *));
+
+/* Token names follow shadcn/ui so its components work unchanged. */
+:root {
+  color-scheme: light;
+  --background: #f7f9fa;
+  --foreground: #16202a;
+  --sidebar: #ebf0f2;
+  --popover: #ffffff;
+  --popover-foreground: #16202a;
+  --muted: #e2e9ec;
+  --muted-foreground: #536570;
+  --accent: #dde5e9;
+  --accent-foreground: #16202a;
+  --primary: #f0c24b;
+  --primary-foreground: #221a02;
+  --destructive: #b3261e;
+  --success: #1c7a4d;
+  --border: #d3dce1;
+  --input: #bdc9d0;
+  --ring: #8a6500;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #12181d;
+  --foreground: #e3e9ec;
+  --sidebar: #0d1216;
+  --popover: #1a2229;
+  --popover-foreground: #e3e9ec;
+  --muted: #1c252c;
+  --muted-foreground: #8fa0aa;
+  --accent: #222d35;
+  --accent-foreground: #f2f5f7;
+  --primary: #f0c24b;
+  --primary-foreground: #221a02;
+  --destructive: #ff8a80;
+  --success: #5fce97;
+  --border: #26313a;
+  --input: #36444f;
+  --ring: #f0c24b;
+}
+
+@theme inline {
+  --font-sans: 'Instrument Sans Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-sidebar: var(--sidebar);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  body {
+    @apply bg-background text-foreground text-sm antialiased;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}

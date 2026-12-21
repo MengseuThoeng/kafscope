@@ -1,0 +1,67 @@
+import { Command } from 'cmdk'
+import { MoonStar, Search, Sun } from 'lucide-react'
+import { Dialog } from 'radix-ui'
+import { useNavigate } from 'react-router'
+import { toggleTheme, useTheme } from '@/lib/theme'
+import { navItems } from './nav'
+import { Kbd } from './ui/kbd'
+
+const itemClass =
+  'flex h-9 cursor-pointer items-center gap-2.5 rounded-md px-2.5 data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground [&_svg]:size-4 [&_svg]:text-muted-foreground'
+
+interface Props {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}
+
+export function CommandPalette({ open, onOpenChange }: Props) {
+  const navigate = useNavigate()
+  const theme = useTheme()
+
+  const run = (action: () => void) => () => {
+    onOpenChange(false)
+    action()
+  }
+
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          className="fixed top-[15vh] left-1/2 z-50 w-[min(34rem,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-lg border border-input bg-popover text-popover-foreground shadow-2xl"
+        >
+          <Dialog.Title className="sr-only">Search</Dialog.Title>
+          <Command label="Search" loop>
+            <div className="flex items-center gap-2.5 border-b px-4">
+              <Search className="size-4 text-muted-foreground" />
+              <Command.Input
+                placeholder="Go to a page or run a command"
+                className="h-11 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+              />
+            </div>
+            <Command.List className="max-h-80 overflow-y-auto p-1.5">
+              <Command.Empty className="px-2.5 py-6 text-center text-muted-foreground">
+                Nothing matches that search.
+              </Command.Empty>
+              {navItems.map(({ to, label, icon: Icon, key }) => (
+                <Command.Item key={to} className={itemClass} onSelect={run(() => void navigate(to))}>
+                  <Icon />
+                  {label}
+                  <span className="ml-auto flex gap-1">
+                    <Kbd>G</Kbd>
+                    <Kbd>{key.toUpperCase()}</Kbd>
+                  </span>
+                </Command.Item>
+              ))}
+              <Command.Item className={itemClass} keywords={['theme']} onSelect={run(toggleTheme)}>
+                {theme === 'dark' ? <Sun /> : <MoonStar />}
+                {theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              </Command.Item>
+            </Command.List>
+          </Command>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
