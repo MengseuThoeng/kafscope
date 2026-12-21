@@ -29,10 +29,25 @@ type Clusters struct {
 	managed []cluster.Cluster
 	store   clusterStore
 	check   checkFunc
+	// onChange runs after a cluster was edited or removed.
+	onChange []func(id string)
 }
 
 func NewClusters(managed []cluster.Cluster, store clusterStore, check checkFunc) *Clusters {
 	return &Clusters{managed: managed, store: store, check: check}
+}
+
+// OnChange registers f to run after a cluster was edited or removed. Call it
+// before the server starts.
+func (s *Clusters) OnChange(f func(id string)) { s.onChange = append(s.onChange, f) }
+
+func (s *Clusters) changed(id string, err error) error {
+	if err == nil {
+		for _, f := range s.onChange {
+			f(id)
+		}
+	}
+	return storeError(err)
 }
 
 // ClusterInput is a cluster as the user entered it. A nil secret means "keep
@@ -81,14 +96,14 @@ func (s *Clusters) Update(ctx context.Context, id string, in ClusterInput) (clus
 	if err := s.validate(&c); err != nil {
 		return c, err
 	}
-	return c, storeError(s.store.Update(ctx, c))
+	return c, s.changed(id, s.store.Update(ctx, c))
 }
 
 func (s *Clusters) Delete(ctx context.Context, id string) error {
 	if _, err := s.editable(ctx, id); err != nil {
 		return err
 	}
-	return storeError(s.store.Delete(ctx, id))
+	return s.changed(id, s.store.Delete(ctx, id))
 }
 
 // Test checks settings that are not saved yet. id is the cluster being edited,

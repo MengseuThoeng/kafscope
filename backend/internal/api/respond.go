@@ -27,11 +27,14 @@ type errorDetail struct {
 }
 
 var statusByCode = map[service.Code]int{
-	service.CodeInvalid:     http.StatusBadRequest,
-	service.CodeNotFound:    http.StatusNotFound,
-	service.CodeNameTaken:   http.StatusConflict,
-	service.CodeManaged:     http.StatusConflict,
-	service.CodeUnreachable: http.StatusBadGateway,
+	service.CodeInvalid:        http.StatusBadRequest,
+	service.CodeNotFound:       http.StatusNotFound,
+	service.CodeNameTaken:      http.StatusConflict,
+	service.CodeManaged:        http.StatusConflict,
+	service.CodeUnreachable:    http.StatusBadGateway,
+	service.CodeKafka:          http.StatusBadGateway,
+	service.CodeBrokerNotFound: http.StatusNotFound,
+	service.CodeBrokerOffline:  http.StatusConflict,
 }
 
 // handle turns the result of f into a response with the given success status.

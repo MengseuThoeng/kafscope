@@ -21,6 +21,7 @@ type Options struct {
 	// UI serves everything outside /api.
 	UI       http.Handler
 	Clusters *service.Clusters
+	Brokers  *service.Brokers
 	// AllowedHosts are host names the API answers to besides localhost and IPs.
 	AllowedHosts []string
 }
@@ -41,7 +42,10 @@ func New(opts Options) http.Handler {
 		r.Get("/v1/health", func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": opts.Version})
 		})
-		r.Route("/v1/clusters", clusterRoutes(opts.Clusters))
+		r.Route("/v1/clusters", func(r chi.Router) {
+			clusterRoutes(r, opts.Clusters)
+			brokerRoutes(r, opts.Brokers)
+		})
 	})
 
 	r.Get("/*", opts.UI.ServeHTTP)

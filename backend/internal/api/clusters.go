@@ -95,50 +95,48 @@ func toStatus(s kafka.Status) statusResponse {
 	return statusResponse{ClusterID: s.ClusterID, Brokers: s.Brokers, Warnings: append([]string{}, s.Warnings...)}
 }
 
-func clusterRoutes(s *service.Clusters) func(chi.Router) {
-	return func(r chi.Router) {
-		r.Get("/", handle(http.StatusOK, func(r *http.Request) (any, error) {
-			list, err := s.List(r.Context())
-			out := make([]clusterResponse, len(list))
-			for i, c := range list {
-				out[i] = toResponse(c)
-			}
-			return out, err
-		}))
-		r.Post("/", handle(http.StatusCreated, func(r *http.Request) (any, error) {
-			var req clusterRequest
-			if err := readJSON(r, &req); err != nil {
-				return nil, err
-			}
-			c, err := s.Create(r.Context(), req.input())
-			return toResponse(c), err
-		}))
-		r.Post("/test", handle(http.StatusOK, func(r *http.Request) (any, error) {
-			var req testRequest
-			if err := readJSON(r, &req); err != nil {
-				return nil, err
-			}
-			status, err := s.Test(r.Context(), req.ID, req.input())
-			return toStatus(status), err
-		}))
-		r.Get("/{id}", handle(http.StatusOK, func(r *http.Request) (any, error) {
-			c, err := s.Get(r.Context(), chi.URLParam(r, "id"))
-			return toResponse(c), err
-		}))
-		r.Put("/{id}", handle(http.StatusOK, func(r *http.Request) (any, error) {
-			var req clusterRequest
-			if err := readJSON(r, &req); err != nil {
-				return nil, err
-			}
-			c, err := s.Update(r.Context(), chi.URLParam(r, "id"), req.input())
-			return toResponse(c), err
-		}))
-		r.Delete("/{id}", handle(http.StatusNoContent, func(r *http.Request) (any, error) {
-			return nil, s.Delete(r.Context(), chi.URLParam(r, "id"))
-		}))
-		r.Get("/{id}/status", handle(http.StatusOK, func(r *http.Request) (any, error) {
-			status, err := s.Status(r.Context(), chi.URLParam(r, "id"))
-			return toStatus(status), err
-		}))
-	}
+func clusterRoutes(r chi.Router, s *service.Clusters) {
+	r.Get("/", handle(http.StatusOK, func(r *http.Request) (any, error) {
+		list, err := s.List(r.Context())
+		out := make([]clusterResponse, len(list))
+		for i, c := range list {
+			out[i] = toResponse(c)
+		}
+		return out, err
+	}))
+	r.Post("/", handle(http.StatusCreated, func(r *http.Request) (any, error) {
+		var req clusterRequest
+		if err := readJSON(r, &req); err != nil {
+			return nil, err
+		}
+		c, err := s.Create(r.Context(), req.input())
+		return toResponse(c), err
+	}))
+	r.Post("/test", handle(http.StatusOK, func(r *http.Request) (any, error) {
+		var req testRequest
+		if err := readJSON(r, &req); err != nil {
+			return nil, err
+		}
+		status, err := s.Test(r.Context(), req.ID, req.input())
+		return toStatus(status), err
+	}))
+	r.Get("/{id}", handle(http.StatusOK, func(r *http.Request) (any, error) {
+		c, err := s.Get(r.Context(), chi.URLParam(r, "id"))
+		return toResponse(c), err
+	}))
+	r.Put("/{id}", handle(http.StatusOK, func(r *http.Request) (any, error) {
+		var req clusterRequest
+		if err := readJSON(r, &req); err != nil {
+			return nil, err
+		}
+		c, err := s.Update(r.Context(), chi.URLParam(r, "id"), req.input())
+		return toResponse(c), err
+	}))
+	r.Delete("/{id}", handle(http.StatusNoContent, func(r *http.Request) (any, error) {
+		return nil, s.Delete(r.Context(), chi.URLParam(r, "id"))
+	}))
+	r.Get("/{id}/status", handle(http.StatusOK, func(r *http.Request) (any, error) {
+		status, err := s.Status(r.Context(), chi.URLParam(r, "id"))
+		return toStatus(status), err
+	}))
 }

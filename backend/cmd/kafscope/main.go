@@ -47,12 +47,18 @@ func run() error {
 	}
 	defer func() { _ = db.Close() }()
 
+	pool := kafka.NewPool()
+	defer pool.Close()
+	clusters := service.NewClusters(cfg.Clusters, db, kafka.Check)
+	conns := service.NewConnections(clusters, pool)
+
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: api.New(api.Options{
 			Version:      version,
 			UI:           web.Handler(),
-			Clusters:     service.NewClusters(cfg.Clusters, db, kafka.Check),
+			Clusters:     clusters,
+			Brokers:      service.NewBrokers(conns),
 			AllowedHosts: cfg.AllowedHosts,
 		}),
 		// No WriteTimeout: live streams stay open for as long as the page does.
