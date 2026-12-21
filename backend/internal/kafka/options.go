@@ -14,20 +14,14 @@ import (
 	"github.com/MengseuThoeng/kafscope/backend/internal/cluster"
 )
 
-// clientOptions turns a cluster into the options every client needs.
-func clientOptions(c cluster.Cluster) ([]kgo.Opt, error) {
-	opts := []kgo.Opt{kgo.ClientID("kafscope"), kgo.SeedBrokers(c.BootstrapServers...), kgo.DialTimeout(dialTimeout)}
-	tlsCfg, err := tlsConfig(c.TLS)
-	if err != nil {
-		return nil, err
-	}
-	if tlsCfg != nil {
-		opts = append(opts, kgo.DialTLSConfig(tlsCfg))
-	}
+// clientOptions turns a cluster into the options every client needs, except for
+// how to dial.
+func clientOptions(c cluster.Cluster) []kgo.Opt {
+	opts := []kgo.Opt{kgo.ClientID("kafscope"), kgo.SeedBrokers(c.BootstrapServers...)}
 	if m := saslMechanism(c.SASL); m != nil {
 		opts = append(opts, kgo.SASL(m))
 	}
-	return opts, nil
+	return opts
 }
 
 // tlsConfig returns nil when TLS is off.

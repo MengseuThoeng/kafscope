@@ -71,6 +71,28 @@ func explainAdvertised(bootstrap string, b kadm.BrokerDetail, err error) string 
 	return msg + " Check advertised.listeners on the broker."
 }
 
+// Answered is true if err is an answer from Kafka, not a connection problem.
+func Answered(err error) bool {
+	_, ok := errors.AsType[*kerr.Error](err)
+	_, denied := errors.AsType[*kadm.AuthError](err)
+	return ok || denied
+}
+
+// Explain describes a failed request for the user.
+func Explain(err error) string {
+	if _, denied := errors.AsType[*kadm.AuthError](err); denied {
+		return "This cluster's user is not allowed to do that."
+	}
+	ke, ok := errors.AsType[*kerr.Error](err)
+	switch {
+	case !ok:
+		return "Kafka did not answer: " + reason(err) + "."
+	case errors.Is(ke, kerr.ClusterAuthorizationFailed), errors.Is(ke, kerr.TopicAuthorizationFailed), errors.Is(ke, kerr.GroupAuthorizationFailed):
+		return "This cluster's user is not allowed to do that."
+	}
+	return "Kafka refused the request: " + strings.TrimSuffix(ke.Description, ".") + "."
+}
+
 // reason turns a low-level error into a few plain words.
 func reason(err error) string {
 	var (
@@ -83,6 +105,8 @@ func reason(err error) string {
 		netErr    net.Error
 	)
 	switch {
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
+		return "it did not answer in time"
 	case errors.As(err, &dns):
 		return "the host name can't be found"
 	// Windows uses its own error number, so this also looks at the text.
@@ -98,8 +122,6 @@ func reason(err error) string {
 		return "it does not use TLS"
 	case errors.As(err, &alert):
 		return "it refused the TLS connection (" + alert.Error() + ")"
-	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
-		return "it did not answer in time"
 	case errors.Is(err, io.EOF), errors.Is(err, syscall.ECONNRESET):
 		return "it closed the connection"
 	}

@@ -2,7 +2,6 @@ package kafka
 
 import (
 	"context"
-	"crypto/tls"
 	"fmt"
 	"net"
 	"os"
@@ -22,6 +21,9 @@ import (
 const (
 	dialTimeout  = 5 * time.Second
 	checkTimeout = 15 * time.Second
+	// otherServersGrace is how long to wait for the remaining bootstrap servers
+	// after the first one answered.
+	otherServersGrace = time.Second
 )
 
 // Status describes a cluster that answered.
@@ -44,8 +46,22 @@ func Check(ctx context.Context, c cluster.Cluster) (Status, error) {
 		return Status{}, &ConnectError{Message: "These TLS settings can't be used: " + err.Error() + ".", Err: err}
 	}
 
+	connect := netDialer(tlsCfg)
+
 	// 1. Can any bootstrap server be reached?
-	dialErrs := each(c.BootstrapServers, func(addr string) error { return dial(ctx, addr, tlsCfg) })
+	// One that works is enough, so the others then only get a moment longer.
+	dialCtx, stopDialing := context.WithCancel(ctx)
+	defer stopDialing()
+	dialErrs := each(c.BootstrapServers, func(addr string) error {
+		ctx, cancel := context.WithTimeout(dialCtx, dialTimeout)
+		defer cancel()
+		conn, err := connect(ctx, "tcp", addr)
+		if err == nil {
+			_ = conn.Close()
+			time.AfterFunc(otherServersGrace, stopDialing)
+		}
+		return err
+	})
 	var up, down []string
 	var firstErr error
 	for i, addr := range c.BootstrapServers {
@@ -64,11 +80,12 @@ func Check(ctx context.Context, c cluster.Cluster) (Status, error) {
 
 	// 2. Does it speak Kafka and accept the login?
 	c.BootstrapServers = up
-	opts, err := clientOptions(c)
-	if err != nil {
-		return Status{}, &ConnectError{Message: "These settings can't be used: " + err.Error() + ".", Err: err}
+	dialer := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		ctx, cancel := context.WithTimeout(ctx, dialTimeout)
+		defer cancel()
+		return connect(ctx, network, addr)
 	}
-	cl, err := kgo.NewClient(append(opts, kgo.RequestRetries(0))...)
+	cl, err := kgo.NewClient(append(clientOptions(c), kgo.Dialer(dialer), kgo.RequestRetries(0))...)
 	if err != nil {
 		return Status{}, &ConnectError{Message: "These settings can't be used: " + err.Error() + ".", Err: err}
 	}
@@ -112,23 +129,6 @@ func each[T any](items []T, f func(T) error) []error {
 	}
 	wg.Wait()
 	return errs
-}
-
-func dial(ctx context.Context, addr string, tlsCfg *tls.Config) error {
-	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
-	defer cancel()
-	var conn net.Conn
-	var err error
-	if tlsCfg != nil {
-		conn, err = (&tls.Dialer{Config: tlsCfg}).DialContext(ctx, "tcp", addr)
-	} else {
-		conn, err = (&net.Dialer{}).DialContext(ctx, "tcp", addr)
-	}
-	if err != nil {
-		return err
-	}
-	_ = conn.Close()
-	return nil
 }
 
 // inContainer decides whether to explain that localhost is the container.

@@ -125,3 +125,18 @@ func TestCheckTLS(t *testing.T) {
 	c.TLS = cluster.TLS{Enabled: true, SkipVerify: true}
 	wantStatus(t, c)
 }
+
+func TestCheckDoesNotWaitForSilentServers(t *testing.T) {
+	t.Parallel()
+	c := fake(t)
+	// 192.0.2.0/24 is reserved for documentation, so nothing answers there.
+	c.BootstrapServers = append(c.BootstrapServers, "192.0.2.1:9092")
+	start := time.Now()
+	s := wantStatus(t, c)
+	if took := time.Since(start); took > 3*time.Second {
+		t.Errorf("took %s", took)
+	}
+	if len(s.Warnings) != 1 || !strings.Contains(s.Warnings[0], "192.0.2.1:9092") {
+		t.Errorf("got warnings %q", s.Warnings)
+	}
+}

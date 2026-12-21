@@ -119,3 +119,40 @@ func TestCheckRealKafka(t *testing.T) {
 		wantError(t, at("9095"), "broker 1 tells clients to use broker.invalid:9095")
 	})
 }
+
+func TestSnapshotRealKafka(t *testing.T) {
+	t.Parallel()
+	server := startKafka(t)
+	p := NewPool()
+	defer p.Close()
+	cl, err := p.Get(cluster.Cluster{BootstrapServers: []string{server("9092")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := cl.Snapshot(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Controller != 1 || len(s.Brokers) != 1 || s.Brokers[0].Size == nil || s.Brokers[0].Version == "" {
+		t.Fatalf("got %+v", s)
+	}
+
+	configs, err := cl.BrokerConfigs(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]Config{}
+	for _, c := range configs {
+		byName[c.Name] = c
+	}
+	if c := byName["process.roles"]; c.Value == nil || *c.Value != "broker,controller" || c.Source != SourceStatic {
+		t.Errorf("got %+v", c)
+	}
+	if c := byName["log.retention.hours"]; c.Source != SourceDefault && c.Source != SourceStatic {
+		t.Errorf("got %+v", c)
+	}
+	if c := byName["ssl.keystore.password"]; !c.Sensitive || c.Value != nil {
+		t.Errorf("a password should stay hidden, got %+v", c)
+	}
+}

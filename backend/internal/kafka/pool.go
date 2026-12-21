@@ -1,0 +1,82 @@
+package kafka
+
+import (
+	"reflect"
+	"sync"
+
+	"github.com/twmb/franz-go/pkg/kadm"
+	"github.com/twmb/franz-go/pkg/kgo"
+
+	"github.com/MengseuThoeng/kafscope/backend/internal/cluster"
+)
+
+// Pool keeps one shared client per cluster. Clients connect on first use.
+type Pool struct {
+	mu      sync.Mutex
+	clients map[string]pooled
+	closed  bool
+}
+
+type pooled struct {
+	cluster cluster.Cluster
+	client  *Client
+}
+
+// Client runs requests against one cluster. It is safe for concurrent use.
+type Client struct {
+	kgo *kgo.Client
+	adm *kadm.Client
+}
+
+func NewPool() *Pool { return &Pool{clients: map[string]pooled{}} }
+
+// Get returns the client for c. If the settings of c changed since the last
+// call, the old client is closed and replaced.
+func (p *Pool) Get(c cluster.Cluster) (*Client, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return nil, kgo.ErrClientClosed
+	}
+	old, ok := p.clients[c.ID]
+	if ok && reflect.DeepEqual(old.cluster, c) {
+		return old.client, nil
+	}
+
+	tlsCfg, err := tlsConfig(c.TLS)
+	if err != nil {
+		return nil, err
+	}
+	dialer := newSkipDialer(netDialer(tlsCfg))
+	cl, err := kgo.NewClient(append(clientOptions(c), kgo.Dialer(dialer.Dial))...)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		old.client.kgo.Close()
+	}
+	client := &Client{kgo: cl, adm: kadm.NewClient(cl)}
+	p.clients[c.ID] = pooled{c, client}
+	return client, nil
+}
+
+// Drop closes the client of a cluster that was edited or removed.
+func (p *Pool) Drop(id string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if old, ok := p.clients[id]; ok {
+		old.client.kgo.Close()
+		delete(p.clients, id)
+	}
+}
+
+// Close closes all clients. Later calls to Get fail.
+func (p *Pool) Close() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.closed = true
+	for id, c := range p.clients {
+		c.client.kgo.Close()
+		delete(p.clients, id)
+	}
+}
