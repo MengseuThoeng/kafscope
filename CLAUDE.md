@@ -1,0 +1,65 @@
+# Kafscope
+
+Kafscope is an open-source web UI for Apache Kafka (Apache 2.0). UX is the main selling point: fast, clean, dense but readable, closer to Linear than to an enterprise admin panel.
+
+Always write the name as "Kafscope" or "Kafscope — a UI for Apache Kafka". Never use "Kafka" as the product name (Apache trademark).
+
+## Stack
+
+- Backend: Go, `chi`, `franz-go` + `kadm`, SQLite via `modernc.org/sqlite` (pure Go, no cgo), `slog`
+- Frontend: React, TypeScript, Vite, Tailwind CSS 4, shadcn/ui conventions, TanStack Query
+- Ships as one static binary with the React build embedded
+- Local Kafka runs in KRaft mode through Docker Compose
+
+Some libraries only arrive with the phase that needs them. Check `backend/go.mod` for what is in use.
+
+## Architecture
+
+`api` (HTTP, validation, error mapping, SSE) → `service` (rules, limits, short metadata cache) → `kafka` (franz-go). `store` holds saved clusters in SQLite.
+
+- One shared Kafka client per cluster, closed when the cluster is edited or removed.
+- Browse and live tail use short-lived consumers without a consumer group, so they never change real offsets.
+- All API paths start with `/api/v1`. Errors are always `{"error":{"code","message"}}`, with a message a user can act on.
+
+## Rules that must hold
+
+- Never scan a topic without limits. Browse: 100 messages by default, 1,000 max, at most 50,000 records or 15 seconds per scan. Everything stops when the request is cancelled.
+- Deleting or purging a topic and resetting offsets need the typed name. The server checks it, not just the UI.
+- Read-only clusters reject every write on the server.
+- Never return or log cluster passwords. Store them encrypted.
+- There is no login yet, so published ports bind to `127.0.0.1` by default.
+
+## Commands
+
+```
+docker compose up --build          # everything, UI on http://localhost:8080
+cd backend && go test ./...        # backend tests
+cd backend && go run ./cmd/kafscope
+cd frontend && npm run dev         # http://localhost:5173, proxies /api to :8080
+cd frontend && npm run lint && npm test && npm run build
+```
+
+Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from the host.
+
+## Conventions
+
+- Frontend code is grouped by feature in `src/features/<name>`. Shared pieces go in `src/components`, primitives in `src/components/ui`.
+- Use the colour tokens in `src/index.css`, never raw colours in components. Check dark and light.
+- Monospace is for Kafka data (topic names, keys, offsets, payloads), not for UI labels.
+- UI copy: sentence case, plain verbs, and errors that say how to fix the problem.
+- Every list page has search focused by `/`.
+- Small commits with clear messages. Build one phase at a time, then tell the user how to run and test it.
+
+## Phases
+
+- [x] 0 Setup: repo, compose, sample data, app shell
+- [ ] 1 Cluster connections
+- [ ] 2 Brokers overview
+- [ ] 3 Topics, including purge
+- [ ] 4 Message browser
+- [ ] 5 Live tail
+- [ ] 6 Consumer groups
+- [ ] 7 Produce message
+- [ ] 8 Release: docs, CI, published image
+
+Later, keep the design open for: Schema Registry, Kafka Connect, ACLs, login + RBAC + audit log, metrics and alerting.
