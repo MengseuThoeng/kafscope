@@ -1,12 +1,30 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router'
+
+interface PageProps {
+  title: string
+  parent?: { label: string; to: string }
+  actions?: ReactNode
+  children: ReactNode
+}
 
 /** Title bar and body shared by every page. `actions` sits on the right of the title. */
-export function Page({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
+export function Page({ title, parent, actions, children }: PageProps) {
   return (
     <>
       <title>{`${title} – Kafscope`}</title>
       <header className="sticky top-0 z-10 flex h-14 items-center gap-3 border-b bg-background px-5">
-        <h1 className="text-base font-semibold">{title}</h1>
+        {parent && (
+          <>
+            <Link to={parent.to} className="text-base text-muted-foreground hover:text-foreground">
+              {parent.label}
+            </Link>
+            <span aria-hidden="true" className="text-muted-foreground">
+              /
+            </span>
+          </>
+        )}
+        <h1 className="truncate text-base font-semibold">{title}</h1>
         {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
       </header>
       <div className="p-5">{children}</div>
