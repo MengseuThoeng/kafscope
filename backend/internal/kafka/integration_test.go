@@ -69,6 +69,9 @@ func startKafka(t *testing.T) func(port string) string {
 			"KAFKA_SASL_ENABLED_MECHANISMS":                    "PLAIN",
 			"KAFKA_LISTENER_NAME_LOGIN_PLAIN_SASL_JAAS_CONFIG": `org.apache.kafka.common.security.plain.PlainLoginModule required user_admin="right";`,
 			"KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR":           "1",
+			// A single broker can't hold the usual three copies.
+			"KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR": "1",
+			"KAFKA_TRANSACTION_STATE_LOG_MIN_ISR":            "1",
 		}),
 		testcontainers.WithAdditionalLifecycleHooks(testcontainers.ContainerLifecycleHooks{
 			PostStarts: []testcontainers.ContainerHook{start},
@@ -95,6 +98,7 @@ func TestRealKafka(t *testing.T) {
 	t.Run("check", func(t *testing.T) { testCheck(t, server) })
 	t.Run("snapshot", func(t *testing.T) { testSnapshot(t, server) })
 	t.Run("topics", func(t *testing.T) { testTopics(t, server) })
+	t.Run("messages", func(t *testing.T) { testMessages(t, server) })
 }
 
 func testCheck(t *testing.T, server func(string) string) {
@@ -168,6 +172,18 @@ func testSnapshot(t *testing.T, server func(string) string) {
 	}
 }
 
+// eventually waits for a change, because a broker applies it after confirming it.
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for range 100 {
+		if ok() {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("%s did not happen", what)
+}
+
 func testTopics(t *testing.T, server func(string) string) {
 	t.Parallel()
 	p := NewPool()
@@ -227,9 +243,10 @@ func testTopics(t *testing.T, server func(string) string) {
 	if err := cl.AlterTopicConfigs(ctx, "orders", map[string]string{"cleanup.policy": "compact"}, []string{"retention.ms"}); err != nil {
 		t.Fatal(err)
 	}
-	if a, b := config("retention.ms"), config("cleanup.policy"); a.Source == SourceTopic || *b.Value != "compact" || b.Default == nil || *b.Default != "delete" {
-		t.Errorf("got %+v, %+v", a, b)
-	}
+	eventually(t, "the change of the settings", func() bool {
+		a, b := config("retention.ms"), config("cleanup.policy")
+		return a.Source != SourceTopic && *b.Value == "compact" && b.Default != nil && *b.Default == "delete"
+	})
 	err = cl.AlterTopicConfigs(ctx, "orders", map[string]string{"retention.ms": "soon"}, nil)
 	if !errors.Is(err, kerr.InvalidConfig) || !strings.Contains(Explain(err), "retention.ms") {
 		t.Errorf("got %v", err)
@@ -241,6 +258,7 @@ func testTopics(t *testing.T, server func(string) string) {
 	if err := cl.AlterTopicConfigs(ctx, "orders", nil, []string{"cleanup.policy"}); err != nil {
 		t.Fatal(err)
 	}
+	eventually(t, "the reset", func() bool { return config("cleanup.policy").Source != SourceTopic })
 	if n, err := cl.PurgeTopic(ctx, "orders"); n != 10 || err != nil {
 		t.Errorf("got %d, %v", n, err)
 	}
@@ -251,10 +269,66 @@ func testTopics(t *testing.T, server func(string) string) {
 	if err := cl.DeleteTopic(ctx, "orders"); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := cl.TopicExists(ctx, "orders"); ok || err != nil {
-		t.Errorf("got %t, %v", ok, err)
-	}
+	eventually(t, "the deletion", func() bool {
+		ok, err := cl.TopicExists(ctx, "orders")
+		return !ok && err == nil
+	})
 	if _, err := cl.Topic(ctx, "orders"); !errors.Is(err, kerr.UnknownTopicOrPartition) {
 		t.Errorf("got %v", err)
+	}
+}
+
+// Control records and aborted messages use offsets that no reader ever sees.
+func testMessages(t *testing.T, server func(string) string) {
+	t.Parallel()
+	c := cluster.Cluster{BootstrapServers: []string{server("9092")}}
+	p := NewPool()
+	defer p.Close()
+	cl, err := p.Get(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	if err := cl.CreateTopic(ctx, NewTopic{Name: "tx", Partitions: 1, Replication: 1}); err != nil {
+		t.Fatal(err)
+	}
+	producer, err := kgo.NewClient(append(clientOptions(c), kgo.TransactionalID("test"), kgo.DefaultProduceTopic("tx"))...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer producer.Close()
+	for i, commit := range []bool{true, false, true, false} {
+		if err := producer.BeginTransaction(); err != nil {
+			t.Fatal(err)
+		}
+		if err := producer.ProduceSync(ctx, kgo.StringRecord(fmt.Sprint(i))).FirstErr(); err != nil {
+			t.Fatal(err)
+		}
+		if err := producer.EndTransaction(ctx, kgo.TransactionEndTry(commit)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, from := range []BrowseFrom{FromNewest, FromOldest} {
+		start := time.Now()
+		r, err := cl.Browse(ctx, "tx", BrowseQuery{From: from, Limit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(r.Messages) != 2 || r.Stopped != StopEnd || r.Next != nil {
+			t.Errorf("got %+v", r)
+		}
+		if took := time.Since(start); took > 3*time.Second {
+			t.Errorf("reading past control records took %s", took)
+		}
+	}
+	if m, err := cl.Message(ctx, "tx", 0, 4); m == nil || err != nil || string(m.Value.Bytes) != "2" {
+		t.Errorf("got %+v, %v", m, err)
+	}
+	for _, offset := range []int64{1, 2, 7, 8, 99} {
+		if m, err := cl.Message(ctx, "tx", 0, offset); m != nil || err != nil {
+			t.Errorf("offset %d should hold no message, got %+v, %v", offset, m, err)
+		}
 	}
 }
