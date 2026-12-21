@@ -17,7 +17,9 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 
 `api` (HTTP, validation, error mapping, SSE) → `service` (rules, limits, short metadata cache) → `kafka` (franz-go). `store` holds saved clusters in SQLite.
 
-- One shared Kafka client per cluster, closed when the cluster is edited or removed.
+- `cluster` is the shared connection model. Clusters come from `KAFSCOPE_CLUSTERS_<n>_*` (managed, not editable) or SQLite.
+- `kafka.Check` tests a connection step by step and explains failures. Put new connection errors in `internal/kafka/errors.go`.
+- From phase 2: one shared Kafka client per cluster, closed when the cluster is edited or removed.
 - Browse and live tail use short-lived consumers without a consumer group, so they never change real offsets.
 - All API paths start with `/api/v1`. Errors are always `{"error":{"code","message"}}`, with a message a user can act on.
 
@@ -26,14 +28,15 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - Never scan a topic without limits. Browse: 100 messages by default, 1,000 max, at most 50,000 records or 15 seconds per scan. Everything stops when the request is cancelled.
 - Deleting or purging a topic and resetting offsets need the typed name. The server checks it, not just the UI.
 - Read-only clusters reject every write on the server.
-- Never return or log cluster passwords. Store them encrypted.
+- Never return or log cluster passwords. Store them encrypted. A saved password is only reused if the servers and their security did not change (`resolve` in `internal/service/clusters.go`).
+- Every API route stays behind the host and cross-origin checks in `internal/api/api.go`.
 - There is no login yet, so published ports bind to `127.0.0.1` by default.
 
 ## Commands
 
 ```
 docker compose up --build          # everything, UI on http://localhost:8080
-cd backend && go test ./...        # backend tests
+cd backend && go test ./...        # backend tests, -short skips the ones that need Docker
 cd backend && go run ./cmd/kafscope
 cd frontend && npm run dev         # http://localhost:5173, proxies /api to :8080
 cd frontend && npm run lint && npm test && npm run build
@@ -44,6 +47,8 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 ## Conventions
 
 - Frontend code is grouped by feature in `src/features/<name>`. Shared pieces go in `src/components`, primitives in `src/components/ui`.
+- Cluster pages live at `/c/:clusterId/<page>` and use `ClusterPage`, which handles loading and connection errors.
+- Frontend tests use the fake server in `src/test-server.ts`. Kafka tests use `kfake`, plus one real broker with Testcontainers.
 - Use the colour tokens in `src/index.css`, never raw colours in components. Check dark and light.
 - Monospace is for Kafka data (topic names, keys, offsets, payloads), not for UI labels.
 - UI copy: sentence case, plain verbs, and errors that say how to fix the problem.
@@ -53,7 +58,7 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 ## Phases
 
 - [x] 0 Setup: repo, compose, sample data, app shell
-- [ ] 1 Cluster connections
+- [x] 1 Cluster connections
 - [ ] 2 Brokers overview
 - [ ] 3 Topics, including purge
 - [ ] 4 Message browser
