@@ -21,7 +21,15 @@ import { TopicState } from './topic-state'
 export function TopicPage() {
   const { topic = '' } = useParams()
   return (
-    <ClusterPage title={topic} parent={{ label: 'Topics', page: 'topics' }}>
+    <ClusterPage
+      title={topic}
+      parent={{ label: 'Topics', page: 'topics' }}
+      actions={(cluster) => (
+        <Button asChild>
+          <Link to={clusterPath(cluster.id, `messages/${encodeURIComponent(topic)}`)}>Browse messages</Link>
+        </Button>
+      )}
+    >
       {(cluster) => <TopicView key={`${cluster.id}/${topic}`} cluster={cluster} name={topic} />}
     </ClusterPage>
   )

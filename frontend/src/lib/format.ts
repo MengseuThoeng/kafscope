@@ -41,3 +41,16 @@ export function explainSetting(name: string, value: string) {
   if (name.endsWith('.bytes') && n >= 1024) return formatBytes(n)
   return ''
 }
+
+const pad = (n: number, length = 2) => `${n}`.padStart(length, '0')
+
+/** The value for a datetime-local input, in the time zone of the browser. */
+export function toLocalInput(ms: number) {
+  const d = new Date(ms)
+  const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  return `${date}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+}
+
+/** Local time with milliseconds, such as "2026-12-21 14:55:07.123". Kafka uses -1 for unknown. */
+export const formatTime = (ms: number) =>
+  ms < 0 ? 'Unknown' : `${toLocalInput(ms).replace('T', ' ')}.${pad(ms % 1000, 3)}`

@@ -1,6 +1,7 @@
 import { vi } from 'vitest'
 import type { Broker, Config, Overview } from '@/features/brokers/api'
 import type { Cluster } from '@/features/clusters/api'
+import type { Message, MessagePage } from '@/features/messages/api'
 import type { Topic, TopicDetails, TopicPage } from '@/features/topics/api'
 
 export const cluster = (over: Partial<Cluster> = {}): Cluster => ({
@@ -69,6 +70,27 @@ export const topicPage = (topics: Topic[], over: Partial<TopicPage> = {}): Topic
 export const topicDetails = (over: Partial<TopicDetails> = {}): TopicDetails => ({
   ...topic(),
   partitionList: [{ id: 0, leader: 1, replicas: [1], inSync: [1], start: 100, end: 1600, sizeBytes: 2048 }],
+  ...over,
+})
+
+const text = (value: string) => ({ text: value, size: value.length, truncated: false })
+
+export const message = (offset: number, value: string, over: Partial<Message> = {}): Message => ({
+  partition: 0,
+  offset,
+  timestamp: 1_700_000_000_000 + offset,
+  key: text(`key-${offset}`),
+  value: text(value),
+  headers: [],
+  ...over,
+})
+
+export const messagePage = (messages: Message[], over: Partial<MessagePage> = {}): MessagePage => ({
+  messages,
+  stopped: 'end',
+  scanned: messages.length,
+  next: null,
+  unavailable: [],
   ...over,
 })
 

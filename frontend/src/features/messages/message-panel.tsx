@@ -1,0 +1,126 @@
+import { useQuery } from '@tanstack/react-query'
+import { ChevronDown, ChevronUp, X } from 'lucide-react'
+import { Dialog } from 'radix-ui'
+import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { Fact, Facts } from '@/components/facts'
+import { Button } from '@/components/ui/button'
+import { formatBytes, formatTime } from '@/lib/format'
+import { messageQuery, type Message } from './api'
+import { DataView } from './data-view'
+
+interface Props {
+  clusterId: string
+  topic: string
+  message: Message
+  /** Left out at the first and last message. */
+  onPrevious?: () => void
+  onNext?: () => void
+  onClose: () => void
+}
+
+/** Shows one message next to the list, which stays usable. */
+export function MessagePanel({ clusterId, topic, message, onPrevious, onNext, onClose }: Props) {
+  const cut = [message.key, message.value, ...message.headers.map((h) => h.value)].some((d) => d?.truncated)
+  const full = useQuery({ ...messageQuery(clusterId, topic, message), enabled: cut })
+  const m = (cut && full.data) || message
+
+  const panel = useRef<HTMLDivElement>(null)
+  const id = `${message.partition}/${message.offset}`
+  // The focused element can disappear with the old message, or be in the list.
+  // J, K and Escape only work while the focus is in here.
+  useEffect(() => {
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus()
+  }, [id])
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.key === 'j') onNext?.()
+    if (e.key === 'k') onPrevious?.()
+  }
+
+  return (
+    <Dialog.Root open modal={false} onOpenChange={(open) => !open && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Content
+          ref={panel}
+          aria-describedby={undefined}
+          onInteractOutside={(e) => e.preventDefault()}
+          onKeyDown={onKeyDown}
+          className="fixed inset-y-0 right-0 z-30 flex w-[min(36rem,100vw)] flex-col border-l border-input bg-popover text-popover-foreground shadow-2xl outline-none"
+        >
+          <div className="flex h-14 shrink-0 items-center gap-1 border-b pr-3 pl-5">
+            <Dialog.Title className="mr-auto text-base font-semibold">Message</Dialog.Title>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Previous message"
+              title="Previous message (K)"
+              disabled={!onPrevious}
+              onClick={onPrevious}
+            >
+              <ChevronUp />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Next message"
+              title="Next message (J)"
+              disabled={!onNext}
+              onClick={onNext}
+            >
+              <ChevronDown />
+            </Button>
+            <Dialog.Close asChild>
+              <Button variant="ghost" size="icon" aria-label="Close">
+                <X />
+              </Button>
+            </Dialog.Close>
+          </div>
+          <div key={id} className="space-y-5 overflow-y-auto p-5">
+            <Facts>
+              <Fact label="Time">
+                <span className="tabular-nums">{formatTime(m.timestamp)}</span>
+              </Fact>
+              <Fact label="Partition">{m.partition}</Fact>
+              <Fact label="Offset">
+                <span className="font-mono text-[13px]">{m.offset}</span>
+              </Fact>
+            </Facts>
+            {cut && !full.data && (
+              <p role="status" className="text-muted-foreground">
+                {full.isError ? `Only the start is shown. ${full.error.message}` : 'Loading the full message'}
+              </p>
+            )}
+            {full.data?.value?.truncated && (
+              <p className="text-muted-foreground">
+                Only the start is shown, because the value is {formatBytes(full.data.value.size)}.
+              </p>
+            )}
+            <DataView label="Key" data={m.key} none="This message has no key." />
+            <DataView
+              label="Value"
+              data={m.value}
+              none="No value. In a compacted topic this deletes the key."
+            />
+            <section>
+              <h3 className="mb-1.5 font-medium">Headers</h3>
+              {m.headers.length === 0 ? (
+                <p className="text-muted-foreground">None</p>
+              ) : (
+                <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5 font-mono text-[13px]">
+                  {m.headers.map((h, i) => (
+                    // The same header can appear more than once.
+                    <div key={i} className="contents">
+                      <dt className="text-muted-foreground">{h.key}</dt>
+                      <dd className="break-all">{h.value ? (h.value.text ?? h.value.base64) : 'null'}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </section>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}

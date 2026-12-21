@@ -31,7 +31,7 @@ export function TopicsPage() {
     >
       {(cluster) => (
         <>
-          <Topics key={cluster.id} cluster={cluster} />
+          <TopicList key={cluster.id} cluster={cluster} linkTo="topics" />
           {creating && !cluster.readOnly && (
             <CreateTopicDialog clusterId={cluster.id} onClose={() => setCreating(false)} />
           )}
@@ -41,8 +41,14 @@ export function TopicsPage() {
   )
 }
 
+interface ListProps {
+  cluster: Cluster
+  /** The page that a click on a topic opens. */
+  linkTo: 'topics' | 'messages'
+}
+
 /** Search, sort and page live in the address, so that links and the back button keep them. */
-function Topics({ cluster }: { cluster: Cluster }) {
+export function TopicList({ cluster, linkTo }: ListProps) {
   const [params, setParams] = useSearchParams()
   const search = params.get('search') ?? ''
   const sort = params.get('sort') ?? 'name'
@@ -88,7 +94,7 @@ function Topics({ cluster }: { cluster: Cluster }) {
       {!topics.data ? null : topics.data.total > 0 ? (
         <>
           <TopicTable
-            clusterId={cluster.id}
+            pathOf={(topic) => clusterPath(cluster.id, `${linkTo}/${encodeURIComponent(topic)}`)}
             page={topics.data}
             sort={sort}
             onSort={(s) => change('sort', s === 'name' ? '' : s)}
@@ -99,7 +105,7 @@ function Topics({ cluster }: { cluster: Cluster }) {
         <p className="text-muted-foreground">No topic matches that search.</p>
       ) : (
         <EmptyState title="This cluster has no topics yet">
-          {cluster.readOnly ? 'Topics show up here once they exist.' : 'Create one to start sending messages.'}
+          {cluster.readOnly || linkTo !== 'topics' ? 'Topics show up here once they exist.' : 'Create one to start sending messages.'}
         </EmptyState>
       )}
     </>
@@ -107,13 +113,13 @@ function Topics({ cluster }: { cluster: Cluster }) {
 }
 
 interface TableProps {
-  clusterId: string
+  pathOf: (topic: string) => string
   page: TopicPage
   sort: string
   onSort: (sort: string) => void
 }
 
-function TopicTable({ clusterId, page, sort, onSort }: TableProps) {
+function TopicTable({ pathOf, page, sort, onSort }: TableProps) {
   const header = { sort, onSort }
   return (
     <Table className="min-w-2xl">
@@ -133,7 +139,7 @@ function TopicTable({ clusterId, page, sort, onSort }: TableProps) {
           <tr key={t.name}>
             <td>
               <Link
-                to={clusterPath(clusterId, `topics/${encodeURIComponent(t.name)}`)}
+                to={pathOf(t.name)}
                 className="font-mono text-[13px] font-medium break-all underline-offset-4 hover:underline"
               >
                 {t.name}
