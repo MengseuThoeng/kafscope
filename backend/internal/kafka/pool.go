@@ -3,6 +3,7 @@ package kafka
 import (
 	"reflect"
 	"sync"
+	"time"
 
 	"github.com/twmb/franz-go/pkg/kadm"
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -48,7 +49,12 @@ func (p *Pool) Get(c cluster.Cluster) (*Client, error) {
 		return nil, err
 	}
 	dialer := newSkipDialer(netDialer(tlsCfg))
-	cl, err := kgo.NewClient(append(clientOptions(c), kgo.Dialer(dialer.Dial))...)
+	cl, err := kgo.NewClient(append(clientOptions(c),
+		kgo.Dialer(dialer.Dial),
+		// The client reuses topic metadata for 5 seconds by default. That would
+		// hide changes, and Kafscope has its own cache where it needs one.
+		kgo.MetadataMinAge(100*time.Millisecond),
+	)...)
 	if err != nil {
 		return nil, err
 	}

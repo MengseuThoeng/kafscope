@@ -27,18 +27,26 @@ type Config struct {
 	Value     *string
 	Sensitive bool
 	Source    Source
+	// Default is the value that applies when a topic does not set its own. It is
+	// nil if Kafka did not tell, as for retention.ms, which brokers usually work
+	// out from log.retention.hours.
+	Default *string
 }
 
 // BrokerConfigs reads all settings of one broker, sorted by name.
 func (c *Client) BrokerConfigs(ctx context.Context, broker int32) ([]Config, error) {
 	resources, err := c.adm.DescribeBrokerConfigs(ctx, broker)
+	return toConfigs(resources, err)
+}
+
+func toConfigs(resources kadm.ResourceConfigs, err error) ([]Config, error) {
 	if err != nil {
 		return nil, err
 	}
 	var configs []Config
 	for _, r := range resources {
 		if r.Err != nil {
-			return nil, r.Err
+			return nil, withMessage(r.Err, r.ErrMessage)
 		}
 		for _, conf := range r.Configs {
 			configs = append(configs, toConfig(conf))
@@ -52,6 +60,14 @@ func toConfig(c kadm.Config) Config {
 	out := Config{Name: c.Key, Value: c.Value, Sensitive: c.Sensitive, Source: SourceOther}
 	if c.Sensitive {
 		out.Value = nil // Kafka already leaves it out, this makes sure
+	}
+	for _, syn := range c.Synonyms {
+		if syn.Source != kmsg.ConfigSourceDynamicTopicConfig {
+			if !c.Sensitive {
+				out.Default = syn.Value
+			}
+			break
+		}
 	}
 	switch c.Source {
 	case kmsg.ConfigSourceDefaultConfig:

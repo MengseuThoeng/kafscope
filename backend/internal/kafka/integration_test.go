@@ -2,13 +2,18 @@ package kafka
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
+	"github.com/twmb/franz-go/pkg/kerr"
+	"github.com/twmb/franz-go/pkg/kgo"
 
 	"github.com/MengseuThoeng/kafscope/backend/internal/cluster"
 )
@@ -83,9 +88,16 @@ func startKafka(t *testing.T) func(port string) string {
 	}
 }
 
-func TestCheckRealKafka(t *testing.T) {
+// TestRealKafka runs all tests that need a real broker against the same one.
+func TestRealKafka(t *testing.T) {
 	t.Parallel()
 	server := startKafka(t)
+	t.Run("check", func(t *testing.T) { testCheck(t, server) })
+	t.Run("snapshot", func(t *testing.T) { testSnapshot(t, server) })
+	t.Run("topics", func(t *testing.T) { testTopics(t, server) })
+}
+
+func testCheck(t *testing.T, server func(string) string) {
 	at := func(port string) cluster.Cluster {
 		return cluster.Cluster{BootstrapServers: []string{server(port)}}
 	}
@@ -120,9 +132,8 @@ func TestCheckRealKafka(t *testing.T) {
 	})
 }
 
-func TestSnapshotRealKafka(t *testing.T) {
+func testSnapshot(t *testing.T, server func(string) string) {
 	t.Parallel()
-	server := startKafka(t)
 	p := NewPool()
 	defer p.Close()
 	cl, err := p.Get(cluster.Cluster{BootstrapServers: []string{server("9092")}})
@@ -154,5 +165,96 @@ func TestSnapshotRealKafka(t *testing.T) {
 	}
 	if c := byName["ssl.keystore.password"]; !c.Sensitive || c.Value != nil {
 		t.Errorf("a password should stay hidden, got %+v", c)
+	}
+}
+
+func testTopics(t *testing.T, server func(string) string) {
+	t.Parallel()
+	p := NewPool()
+	defer p.Close()
+	cl, err := p.Get(cluster.Cluster{BootstrapServers: []string{server("9092")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+
+	err = cl.CreateTopic(ctx, NewTopic{Name: "orders", Partitions: 3, Replication: -1, Configs: map[string]string{"retention.ms": "3600000"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cl.CreateTopic(ctx, NewTopic{Name: "orders", Partitions: 1, Replication: 1}); !errors.Is(err, kerr.TopicAlreadyExists) {
+		t.Errorf("got %v", err)
+	}
+	if err := cl.CreateTopic(ctx, NewTopic{Name: "wide", Partitions: 1, Replication: 3}); !errors.Is(err, kerr.InvalidReplicationFactor) {
+		t.Errorf("got %v", err)
+	}
+
+	for i := range 10 {
+		r := &kgo.Record{Topic: "orders", Partition: int32(i % 3), Value: []byte("x")}
+		if err := cl.kgo.ProduceSync(ctx, r).FirstErr(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	messages := func() (n int64) {
+		t.Helper()
+		d, err := cl.Topic(ctx, "orders")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(d.PartitionList) != 3 || d.Size == nil {
+			t.Fatalf("got %+v", d)
+		}
+		for _, p := range d.PartitionList {
+			n += *p.End - *p.Start
+		}
+		return n
+	}
+	if n := messages(); n != 10 {
+		t.Errorf("got %d messages", n)
+	}
+
+	config := func(name string) Config {
+		t.Helper()
+		configs, err := cl.TopicConfigs(ctx, "orders")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return configs[slices.IndexFunc(configs, func(c Config) bool { return c.Name == name })]
+	}
+	if c := config("retention.ms"); *c.Value != "3600000" || c.Source != SourceTopic {
+		t.Errorf("got %+v", c)
+	}
+	if err := cl.AlterTopicConfigs(ctx, "orders", map[string]string{"cleanup.policy": "compact"}, []string{"retention.ms"}); err != nil {
+		t.Fatal(err)
+	}
+	if a, b := config("retention.ms"), config("cleanup.policy"); a.Source == SourceTopic || *b.Value != "compact" || b.Default == nil || *b.Default != "delete" {
+		t.Errorf("got %+v, %+v", a, b)
+	}
+	err = cl.AlterTopicConfigs(ctx, "orders", map[string]string{"retention.ms": "soon"}, nil)
+	if !errors.Is(err, kerr.InvalidConfig) || !strings.Contains(Explain(err), "retention.ms") {
+		t.Errorf("got %v", err)
+	}
+
+	if _, err := cl.PurgeTopic(ctx, "orders"); !errors.Is(err, kerr.PolicyViolation) {
+		t.Errorf("a compacted topic can't be purged, got %v", err)
+	}
+	if err := cl.AlterTopicConfigs(ctx, "orders", nil, []string{"cleanup.policy"}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := cl.PurgeTopic(ctx, "orders"); n != 10 || err != nil {
+		t.Errorf("got %d, %v", n, err)
+	}
+	if n := messages(); n != 0 {
+		t.Errorf("%d messages are left", n)
+	}
+
+	if err := cl.DeleteTopic(ctx, "orders"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := cl.TopicExists(ctx, "orders"); ok || err != nil {
+		t.Errorf("got %t, %v", ok, err)
+	}
+	if _, err := cl.Topic(ctx, "orders"); !errors.Is(err, kerr.UnknownTopicOrPartition) {
+		t.Errorf("got %v", err)
 	}
 }

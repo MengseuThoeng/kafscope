@@ -34,6 +34,8 @@ type Snapshot struct {
 	// Problems are the partitions that lack a leader or an in-sync replica,
 	// those without a leader first.
 	Problems []PartitionProblem
+	// TopicList has all topics, internal ones too, sorted by name.
+	TopicList []Topic
 }
 
 type Broker struct {
@@ -111,6 +113,10 @@ func (c *Client) Snapshot(ctx context.Context) (Snapshot, error) {
 			b.Version = cleanVersion(v.VersionGuess())
 		}
 		b.Size = diskSize(dirs[b.ID])
+	}
+	sizes := partitionSizes(dirs)
+	for i := range s.TopicList {
+		s.TopicList[i].Size = sum(sizes[s.TopicList[i].Name])
 	}
 	return s, nil
 }
@@ -198,7 +204,12 @@ func summarize(meta kadm.Metadata) Snapshot {
 		return brokers[id]
 	}
 
+	online := map[int32]bool{}
+	for id := range brokers {
+		online[id] = true
+	}
 	for _, t := range meta.Topics {
+		topic := Topic{Name: t.Topic, Internal: t.IsInternal, Partitions: len(t.Partitions)}
 		if t.IsInternal {
 			s.InternalTopics++
 		} else {
@@ -206,9 +217,13 @@ func summarize(meta kadm.Metadata) Snapshot {
 		}
 		for _, p := range t.Partitions {
 			s.Partitions++
-			// Kafka keeps the last in-sync replica on the list even when its broker
-			// is down.
-			inSync := slices.DeleteFunc(slices.Clone(p.ISR), func(id int32) bool { return !broker(id).Online })
+			inSync := onlineOnly(p.ISR, online)
+			topic.Replication = max(topic.Replication, len(p.Replicas))
+			if p.Leader < 0 {
+				topic.Offline++
+			} else if len(inSync) < len(p.Replicas) {
+				topic.UnderReplicated++
+			}
 			if p.Leader >= 0 {
 				broker(p.Leader).Leaders++
 			}
@@ -225,7 +240,9 @@ func summarize(meta kadm.Metadata) Snapshot {
 				})
 			}
 		}
+		s.TopicList = append(s.TopicList, topic)
 	}
+	slices.SortFunc(s.TopicList, func(a, b Topic) int { return cmp.Compare(a.Name, b.Name) })
 
 	slices.SortFunc(s.Problems, func(a, b PartitionProblem) int {
 		if a.Offline() != b.Offline() {

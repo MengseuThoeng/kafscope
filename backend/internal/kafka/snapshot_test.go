@@ -40,6 +40,13 @@ func TestSummarizeFindsProblems(t *testing.T) {
 	if !reflect.DeepEqual(s.Brokers, want) {
 		t.Errorf("got brokers %+v", s.Brokers)
 	}
+	topics := []Topic{
+		{Name: "__consumer_offsets", Internal: true, Partitions: 1, Replication: 1},
+		{Name: "orders", Partitions: 3, Replication: 2, Offline: 1, UnderReplicated: 1},
+	}
+	if !reflect.DeepEqual(s.TopicList, topics) {
+		t.Errorf("got topics %+v", s.TopicList)
+	}
 	if len(s.Problems) != 2 || !s.Problems[0].Offline() || len(s.Problems[0].InSync) != 0 || s.Problems[1].Partition != 1 {
 		t.Errorf("got problems %+v", s.Problems)
 	}

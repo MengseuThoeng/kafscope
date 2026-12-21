@@ -90,6 +90,9 @@ func Explain(err error) string {
 	case errors.Is(ke, kerr.ClusterAuthorizationFailed), errors.Is(ke, kerr.TopicAuthorizationFailed), errors.Is(ke, kerr.GroupAuthorizationFailed):
 		return "This cluster's user is not allowed to do that."
 	}
+	if re, ok := errors.AsType[*RequestError](err); ok {
+		return "Kafka refused the request: " + strings.TrimSuffix(re.Message, ".") + "."
+	}
 	return "Kafka refused the request: " + strings.TrimSuffix(ke.Description, ".") + "."
 }
 
