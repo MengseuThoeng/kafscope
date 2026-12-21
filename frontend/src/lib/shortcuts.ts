@@ -27,8 +27,8 @@ export function useShortcuts({ onSearch, goTo }: Shortcuts) {
         return
       }
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return
-      // An open dialog owns the keyboard.
-      if (document.querySelector('[role="dialog"]')) return
+      // An open dialog or menu owns the keyboard.
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return
 
       if (key === '/') {
         e.preventDefault()

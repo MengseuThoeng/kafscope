@@ -1,7 +1,10 @@
 import { Command } from 'cmdk'
-import { MoonStar, Search, Sun } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { Database, MoonStar, Plus, Search, Settings2, Sun } from 'lucide-react'
 import { Dialog } from 'radix-ui'
 import { useNavigate } from 'react-router'
+import { clustersQuery } from '@/features/clusters/api'
+import { clusterPath, useCurrentCluster } from '@/features/clusters/current-cluster'
 import { toggleTheme, useTheme } from '@/lib/theme'
 import { navItems } from './nav'
 import { Kbd } from './ui/kbd'
@@ -17,6 +20,8 @@ interface Props {
 export function CommandPalette({ open, onOpenChange }: Props) {
   const navigate = useNavigate()
   const theme = useTheme()
+  const current = useCurrentCluster()
+  const { data: clusters = [] } = useQuery(clustersQuery)
 
   const run = (action: () => void) => () => {
     onOpenChange(false)
@@ -44,8 +49,12 @@ export function CommandPalette({ open, onOpenChange }: Props) {
               <Command.Empty className="px-2.5 py-6 text-center text-muted-foreground">
                 Nothing matches that search.
               </Command.Empty>
-              {navItems.map(({ to, label, icon: Icon, key }) => (
-                <Command.Item key={to} className={itemClass} onSelect={run(() => void navigate(to))}>
+              {navItems.map(({ page, label, icon: Icon, key }) => (
+                <Command.Item
+                  key={page}
+                  className={itemClass}
+                  onSelect={run(() => void navigate(current ? clusterPath(current.id, page) : '/clusters'))}
+                >
                   <Icon />
                   {label}
                   <span className="ml-auto flex gap-1">
@@ -54,6 +63,27 @@ export function CommandPalette({ open, onOpenChange }: Props) {
                   </span>
                 </Command.Item>
               ))}
+              {clusters
+                .filter((c) => c.id !== current?.id)
+                .map((c) => (
+                  <Command.Item
+                    key={c.id}
+                    value={`Switch to cluster ${c.name}`}
+                    className={itemClass}
+                    onSelect={run(() => void navigate(clusterPath(c.id, 'brokers')))}
+                  >
+                    <Database />
+                    Switch to {c.name}
+                  </Command.Item>
+                ))}
+              <Command.Item className={itemClass} onSelect={run(() => void navigate('/clusters'))}>
+                <Settings2 />
+                Manage clusters
+              </Command.Item>
+              <Command.Item className={itemClass} onSelect={run(() => void navigate('/clusters/new'))}>
+                <Plus />
+                Add cluster
+              </Command.Item>
               <Command.Item className={itemClass} keywords={['theme']} onSelect={run(toggleTheme)}>
                 {theme === 'dark' ? <Sun /> : <MoonStar />}
                 {theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}

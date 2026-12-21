@@ -1,9 +1,13 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, Navigate, Route, Routes } from 'react-router'
 import { AppShell } from '@/components/app-shell'
 import { Page } from '@/components/page'
 import { BrokersPage } from '@/features/brokers/brokers-page'
+import { clustersQuery } from '@/features/clusters/api'
+import { ClusterDialog } from '@/features/clusters/cluster-form'
+import { ClustersPage } from '@/features/clusters/clusters-page'
+import { clusterPath, useCurrentCluster } from '@/features/clusters/current-cluster'
 import { ConsumersPage } from '@/features/consumers/consumers-page'
 import { MessagesPage } from '@/features/messages/messages-page'
 import { TopicsPage } from '@/features/topics/topics-page'
@@ -13,12 +17,20 @@ function NotFoundPage() {
     <Page title="Page not found">
       <p className="text-muted-foreground">
         Nothing lives at this address.{' '}
-        <Link to="/topics" className="text-foreground underline underline-offset-4">
-          Go to topics
+        <Link to="/" className="text-foreground underline underline-offset-4">
+          Go to the start page
         </Link>
       </p>
     </Page>
   )
+}
+
+/** Opens the last used cluster, or the cluster list when there is none. */
+function StartPage() {
+  const { isPending } = useQuery(clustersQuery)
+  const cluster = useCurrentCluster()
+  if (isPending) return null
+  return <Navigate to={cluster ? clusterPath(cluster.id, 'brokers') : '/clusters'} replace />
 }
 
 /** Needs a router around it. */
@@ -28,11 +40,15 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <Routes>
         <Route element={<AppShell />}>
-          <Route index element={<Navigate to="/brokers" replace />} />
-          <Route path="brokers" element={<BrokersPage />} />
-          <Route path="topics" element={<TopicsPage />} />
-          <Route path="consumers" element={<ConsumersPage />} />
-          <Route path="messages" element={<MessagesPage />} />
+          <Route index element={<StartPage />} />
+          <Route path="clusters" element={<ClustersPage />}>
+            <Route path="new" element={<ClusterDialog />} />
+            <Route path=":clusterId/edit" element={<ClusterDialog />} />
+          </Route>
+          <Route path="c/:clusterId/brokers" element={<BrokersPage />} />
+          <Route path="c/:clusterId/topics" element={<TopicsPage />} />
+          <Route path="c/:clusterId/consumers" element={<ConsumersPage />} />
+          <Route path="c/:clusterId/messages" element={<MessagesPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

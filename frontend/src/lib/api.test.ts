@@ -8,7 +8,7 @@ const respond = (res: () => Promise<Response>) => vi.stubGlobal('fetch', vi.fn(r
 test('returns the body and calls the versioned path', async () => {
   respond(async () => Response.json({ status: 'ok' }))
   await expect(api('/health')).resolves.toEqual({ status: 'ok' })
-  expect(fetch).toHaveBeenCalledWith('/api/v1/health', undefined)
+  expect(fetch).toHaveBeenCalledWith('/api/v1/health', expect.objectContaining({ method: 'GET' }))
 })
 
 test('uses the message from the server', async () => {

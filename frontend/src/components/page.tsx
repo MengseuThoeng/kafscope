@@ -14,11 +14,12 @@ export function Page({ title, actions, children }: { title: string; actions?: Re
   )
 }
 
-export function EmptyState({ title, children }: { title: string; children: ReactNode }) {
+export function EmptyState({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <div className="max-w-[60ch] py-2">
       <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
       <p className="mt-1.5 leading-relaxed text-muted-foreground">{children}</p>
+      {action && <div className="mt-4 flex gap-2">{action}</div>}
     </div>
   )
 }

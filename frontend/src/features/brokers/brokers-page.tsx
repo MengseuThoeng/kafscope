@@ -1,9 +1,15 @@
-import { EmptyState, Page } from '@/components/page'
+import { EmptyState } from '@/components/page'
+import { brokerCount } from '@/features/clusters/api'
+import { ClusterPage } from '@/features/clusters/cluster-page'
 
 export function BrokersPage() {
   return (
-    <Page title="Brokers">
-      <EmptyState title="No cluster connected">Brokers, the active controller and cluster health will show here once a cluster is connected.</EmptyState>
-    </Page>
+    <ClusterPage title="Brokers">
+      {(cluster, status) => (
+        <EmptyState title={`Connected to ${cluster.name}`}>
+          This cluster has {brokerCount(status.brokers)}. The broker list is not built yet.
+        </EmptyState>
+      )}
+    </ClusterPage>
   )
 }

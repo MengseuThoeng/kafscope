@@ -1,6 +1,8 @@
-import { ChevronsUpDown, MoonStar, Search, Sun } from 'lucide-react'
+import { MoonStar, Search, Sun } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
+import { ClusterSwitcher } from '@/features/clusters/cluster-switcher'
+import { clusterPath, useCurrentCluster } from '@/features/clusters/current-cluster'
 import { useShortcuts } from '@/lib/shortcuts'
 import { toggleTheme, useTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
@@ -15,10 +17,12 @@ export function AppShell() {
   const [searchOpen, setSearchOpen] = useState(false)
   const navigate = useNavigate()
   const theme = useTheme()
+  const cluster = useCurrentCluster()
+  const pathTo = (page: string) => (cluster ? clusterPath(cluster.id, page) : '/clusters')
 
   useShortcuts({
     onSearch: () => setSearchOpen(true),
-    goTo: Object.fromEntries(navItems.map(({ key, to }) => [key, () => void navigate(to)])),
+    goTo: Object.fromEntries(navItems.map(({ key, page }) => [key, () => void navigate(pathTo(page))])),
   })
 
   return (
@@ -46,11 +50,7 @@ export function AppShell() {
         </div>
 
         <div className="flex gap-2 md:flex-col">
-          {/* Becomes the cluster switcher in phase 1. */}
-          <Button variant="outline" disabled className="flex-1 justify-between md:h-9 md:flex-none">
-            No cluster
-            <ChevronsUpDown />
-          </Button>
+          <ClusterSwitcher />
           <Button
             variant="ghost"
             className="flex-1 justify-start px-2.5 md:flex-none"
@@ -63,14 +63,14 @@ export function AppShell() {
         </div>
 
         <nav aria-label="Main" className="flex gap-0.5 md:flex-col">
-          {navItems.map(({ to, label, icon: Icon }) => (
+          {navItems.map(({ page, label, icon: Icon }) => (
             <NavLink
-              key={to}
-              to={to}
+              key={page}
+              to={pathTo(page)}
               className={({ isActive }) =>
                 cn(
                   'relative flex h-8 flex-1 items-center justify-center gap-2.5 rounded-md px-2.5 font-medium transition-colors md:flex-none md:justify-start',
-                  isActive
+                  isActive && cluster
                     ? 'bg-accent text-accent-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:bg-ring'
                     : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
                 )
