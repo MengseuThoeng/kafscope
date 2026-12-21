@@ -2,7 +2,7 @@
 
 Kafscope — a UI for Apache Kafka. Open source, and built to be fast, clean and pleasant to use.
 
-> Early development. You can connect to clusters today. Browsing brokers, topics and messages comes next.
+> Early development. You can connect to clusters and check their brokers and health today. Topics and messages come next.
 
 ## Run it
 
