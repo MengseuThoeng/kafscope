@@ -4,17 +4,18 @@ package service
 type Code string
 
 const (
-	CodeInvalid        Code = "invalid_input"
-	CodeNotFound       Code = "cluster_not_found"
-	CodeNameTaken      Code = "name_taken"
-	CodeManaged        Code = "cluster_managed"
-	CodeUnreachable    Code = "cluster_unreachable"
-	CodeReadOnly       Code = "read_only"
-	CodeTopicNotFound  Code = "topic_not_found"
-	CodeTopicExists    Code = "topic_exists"
-	CodeKafka          Code = "kafka_error"
-	CodeBrokerNotFound Code = "broker_not_found"
-	CodeBrokerOffline  Code = "broker_offline"
+	CodeInvalid         Code = "invalid_input"
+	CodeNotFound        Code = "cluster_not_found"
+	CodeNameTaken       Code = "name_taken"
+	CodeManaged         Code = "cluster_managed"
+	CodeUnreachable     Code = "cluster_unreachable"
+	CodeReadOnly        Code = "read_only"
+	CodeTopicNotFound   Code = "topic_not_found"
+	CodeTopicExists     Code = "topic_exists"
+	CodeMessageNotFound Code = "message_not_found"
+	CodeKafka           Code = "kafka_error"
+	CodeBrokerNotFound  Code = "broker_not_found"
+	CodeBrokerOffline   Code = "broker_offline"
 )
 
 // Error is an expected failure with a message for the user.

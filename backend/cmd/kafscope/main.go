@@ -60,6 +60,7 @@ func run() error {
 			Clusters:     clusters,
 			Brokers:      service.NewBrokers(conns),
 			Topics:       service.NewTopics(conns),
+			Messages:     service.NewMessages(conns),
 			AllowedHosts: cfg.AllowedHosts,
 		}),
 		// No WriteTimeout: live streams stay open for as long as the page does.

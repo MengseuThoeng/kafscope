@@ -23,6 +23,7 @@ type Options struct {
 	Clusters *service.Clusters
 	Brokers  *service.Brokers
 	Topics   *service.Topics
+	Messages *service.Messages
 	// AllowedHosts are host names the API answers to besides localhost and IPs.
 	AllowedHosts []string
 }
@@ -47,6 +48,7 @@ func New(opts Options) http.Handler {
 			clusterRoutes(r, opts.Clusters)
 			brokerRoutes(r, opts.Brokers)
 			topicRoutes(r, opts.Topics)
+			messageRoutes(r, opts.Messages)
 		})
 	})
 

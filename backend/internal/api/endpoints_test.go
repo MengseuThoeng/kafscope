@@ -31,7 +31,7 @@ func TestClusterEndpoints(t *testing.T) {
 	conns := service.NewConnections(clusters, pool)
 	h := New(Options{
 		UI: http.NotFoundHandler(), Clusters: clusters,
-		Brokers: service.NewBrokers(conns), Topics: service.NewTopics(conns),
+		Brokers: service.NewBrokers(conns), Topics: service.NewTopics(conns), Messages: service.NewMessages(conns),
 	})
 	for _, tc := range []struct {
 		method, path, body, want string
@@ -49,6 +49,11 @@ func TestClusterEndpoints(t *testing.T) {
 		{"GET", "k/topics/a.b", "", `"partitionList":[{"id":0`, 200},
 		{"PATCH", "k/topics/a.b/configs", `{"set":{"retention.ms":"5000"}}`, "", 204},
 		{"GET", "k/topics/a.b/configs", "", `"value":"5000"`, 200},
+		{"GET", "k/topics/a.b/messages?from=oldest&limit=5", "", `{"messages":[],"stopped":"end","scanned":0,"next":null,"unavailable":[]}`, 200},
+		{"GET", "k/topics/a.b/messages?limit=5000", "", `"field":"limit"`, 400},
+		{"GET", "k/topics/a.b/messages?partition=x", "", `"field":"partition"`, 400},
+		{"GET", "k/topics/a.b/messages/0/3", "", "message_not_found", 404},
+		{"GET", "k/topics/a.b/messages/0/x", "", "invalid_input", 400},
 		{"POST", "k/topics/a.b/purge", `{"confirm":"a.b"}`, `{"removed":0}`, 200},
 		{"DELETE", "k/topics/a.b", `{}`, `"field":"confirm"`, 400},
 		{"DELETE", "k/topics/a.b", `{"confirm":"a.b"}`, "", 204},
