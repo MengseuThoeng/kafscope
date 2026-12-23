@@ -99,6 +99,7 @@ func TestRealKafka(t *testing.T) {
 	t.Run("snapshot", func(t *testing.T) { testSnapshot(t, server) })
 	t.Run("topics", func(t *testing.T) { testTopics(t, server) })
 	t.Run("messages", func(t *testing.T) { testMessages(t, server) })
+	t.Run("groups", func(t *testing.T) { testGroups(t, server) })
 }
 
 func testCheck(t *testing.T, server func(string) string) {
@@ -298,13 +299,21 @@ func testMessages(t *testing.T, server func(string) string) {
 		t.Fatal(err)
 	}
 	defer producer.Close()
+	// A broker under load may report a new topic a moment late.
+	until(t, func() error {
+		if ok, err := cl.TopicExists(ctx, "tx"); !ok {
+			return fmt.Errorf("topic tx not visible: %v", err)
+		}
+		return nil
+	})
 	// A live tail started now sees what is committed, and nothing aborted.
 	tailed := make(chan string, 10)
+	stopped := make(chan error, 1)
 	tailCtx, stopTail := context.WithCancel(ctx)
 	defer stopTail()
 	ready := make(chan struct{})
 	go func() {
-		_ = cl.Tail(tailCtx, "tx", TailQuery{}, func(b TailBatch) error {
+		stopped <- cl.Tail(tailCtx, "tx", TailQuery{}, func(b TailBatch) error {
 			if b.Unavailable != nil && len(b.Messages) == 0 {
 				select {
 				case <-ready:
@@ -318,7 +327,11 @@ func testMessages(t *testing.T, server func(string) string) {
 			return nil
 		})
 	}()
-	<-ready
+	select {
+	case <-ready:
+	case err := <-stopped:
+		t.Fatalf("live tail stopped: %v", err)
+	}
 	for i, commit := range []bool{true, false, true, false} {
 		if err := producer.BeginTransaction(); err != nil {
 			t.Fatal(err)
@@ -362,4 +375,111 @@ func testMessages(t *testing.T, server func(string) string) {
 			t.Errorf("offset %d should hold no message, got %+v, %v", offset, m, err)
 		}
 	}
+}
+
+func testGroups(t *testing.T, server func(string) string) {
+	t.Parallel()
+	c := cluster.Cluster{BootstrapServers: []string{server("9092")}}
+	p := NewPool()
+	defer p.Close()
+	cl, err := p.Get(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	if err := cl.CreateTopic(ctx, NewTopic{Name: "jobs", Partitions: 2, Replication: 1}); err != nil {
+		t.Fatal(err)
+	}
+	producer, err := kgo.NewClient(append(clientOptions(c), kgo.DefaultProduceTopic("jobs"))...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer producer.Close()
+	for i := range 10 {
+		producer.Produce(ctx, &kgo.Record{Key: fmt.Append(nil, i), Value: []byte("job")}, nil)
+	}
+	if err := producer.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	// One group of each protocol reads everything.
+	consumers := map[string]*kgo.Client{}
+	for name, opts := range map[string][]kgo.Opt{
+		"classic-app": nil,
+		"next-app":    {kgo.ServerSideBalancer(), kgo.Balancers(kgo.RangeBalancer())},
+	} {
+		consumer, err := kgo.NewClient(append(clientOptions(c), append(opts, kgo.ConsumerGroup(name),
+			kgo.ConsumeTopics("jobs"), kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()))...)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer consumer.Close()
+		consumers[name] = consumer
+		for read := 0; read < 10; read += consumer.PollFetches(ctx).NumRecords() {
+			if ctx.Err() != nil {
+				t.Fatalf("%s did not read everything", name)
+			}
+		}
+		if err := consumer.CommitUncommittedOffsets(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for name, kind := range map[string]string{"classic-app": "classic", "next-app": "consumer"} {
+		until(t, func() error {
+			g, err := cl.Group(ctx, name)
+			if err != nil {
+				return err
+			}
+			if total, known := g.Lag(); g.Type != kind || g.State != "Stable" || len(g.Members) != 1 || total != 0 || !known {
+				return fmt.Errorf("%s is %s %s with %d members and lag %d", name, g.Type, g.State, len(g.Members), total)
+			}
+			if a := g.Members[0].Assigned; len(a) != 1 || len(a[0].Partitions) != 2 {
+				return fmt.Errorf("%s assigned %+v", name, a)
+			}
+			return nil
+		})
+	}
+
+	// Kafka refuses changes while the consumer runs, and takes them once it left.
+	changes, err := cl.PlanReset(ctx, "next-app", Reset{To: ResetEarliest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cl.CommitOffsets(ctx, "next-app", changes); err == nil {
+		t.Error("an active group took new offsets")
+	}
+	consumers["next-app"].Close()
+	until(t, func() error {
+		if g, err := cl.Group(ctx, "next-app"); err != nil || !g.Empty() {
+			return fmt.Errorf("state %s, %v", g.State, err)
+		}
+		return nil
+	})
+	if err := cl.CommitOffsets(ctx, "next-app", changes); err != nil {
+		t.Fatal(err)
+	}
+	if g, _ := cl.Group(ctx, "next-app"); func() int64 { n, _ := g.Lag(); return n }() != 10 {
+		t.Errorf("lag after reset: %+v", g.Offsets)
+	}
+	if err := cl.DeleteGroup(ctx, "next-app"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cl.Group(ctx, "next-app"); !errors.Is(err, kerr.GroupIDNotFound) {
+		t.Errorf("deleted group: %v", err)
+	}
+}
+
+// until retries f for up to 15 seconds and fails with its last error.
+func until(t *testing.T, f func() error) {
+	t.Helper()
+	var err error
+	for range 150 {
+		if err = f(); err == nil {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatal(err)
 }
