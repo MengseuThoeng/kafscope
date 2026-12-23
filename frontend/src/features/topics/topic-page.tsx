@@ -13,6 +13,7 @@ import type { Config } from '@/features/brokers/api'
 import type { Cluster } from '@/features/clusters/api'
 import { ClusterPage } from '@/features/clusters/cluster-page'
 import { clusterPath } from '@/features/clusters/current-cluster'
+import { SendMessageButton } from '@/features/messages/send-message'
 import { formatBytes, formatNumber, plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { topicConfigsQuery, topicQuery, useDeleteTopic, usePurgeTopic, type Partition } from './api'
@@ -27,9 +28,12 @@ export function TopicPage() {
       title={topic}
       parent={{ label: 'Topics', page: 'topics' }}
       actions={(cluster) => (
-        <Button asChild>
-          <Link to={clusterPath(cluster.id, `messages/${encodeURIComponent(topic)}`)}>Browse messages</Link>
-        </Button>
+        <>
+          <SendMessageButton cluster={cluster} topic={topic} variant="outline" />
+          <Button asChild>
+            <Link to={clusterPath(cluster.id, `messages/${encodeURIComponent(topic)}`)}>Browse messages</Link>
+          </Button>
+        </>
       )}
     >
       {(cluster) => <TopicView key={`${cluster.id}/${topic}`} cluster={cluster} name={topic} />}

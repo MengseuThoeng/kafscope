@@ -2,17 +2,18 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { QueryError } from '@/components/query-error'
+import { Tab, Tabs } from '@/components/tabs'
 import { Button } from '@/components/ui/button'
 import { ClusterPage } from '@/features/clusters/cluster-page'
 import { clusterPath } from '@/features/clusters/current-cluster'
 import { topicQuery } from '@/features/topics/api'
-import { Tab, Tabs } from '@/components/tabs'
 import { formatNumber, plural } from '@/lib/format'
 import { messagesQuery, type MessagePage } from './api'
 import { BrowseForm, readDraft, toParams } from './browse-form'
 import { LiveTail } from './live-view'
 import { MessagePanel } from './message-panel'
 import { MessageTable, idOf } from './message-table'
+import { SendMessageButton } from './send-message'
 
 export function TopicMessagesPage() {
   const { topic = '' } = useParams()
@@ -21,9 +22,12 @@ export function TopicMessagesPage() {
       title={topic}
       parent={{ label: 'Messages', page: 'messages' }}
       actions={(cluster) => (
-        <Button asChild variant="outline">
-          <Link to={clusterPath(cluster.id, `topics/${encodeURIComponent(topic)}`)}>Topic details</Link>
-        </Button>
+        <>
+          <Button asChild variant="outline">
+            <Link to={clusterPath(cluster.id, `topics/${encodeURIComponent(topic)}`)}>Topic details</Link>
+          </Button>
+          <SendMessageButton cluster={cluster} topic={topic} />
+        </>
       )}
     >
       {(cluster) => <Messages key={`${cluster.id}/${topic}`} clusterId={cluster.id} topic={topic} />}

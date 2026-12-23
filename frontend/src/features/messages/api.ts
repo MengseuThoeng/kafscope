@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
+import { infiniteQueryOptions, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 
 /** Has either `text` or, for binary data, `base64`. */
@@ -62,3 +62,33 @@ export const messageQuery = (cluster: string, topic: string, m: Message) =>
     staleTime: Infinity,
     retry: false,
   })
+
+/** Text, or base64 for binary data. null is sent as null. */
+export type OutData = { text: string } | { base64: string } | null
+
+export interface Outgoing {
+  /** null lets the key choose, as Kafka's own producer does. */
+  partition: number | null
+  key: OutData
+  value: OutData
+  headers: { key: string; value: OutData }[]
+}
+
+export interface Sent {
+  partition: number
+  offset: number
+  timestamp: number
+}
+
+/** New offsets show on the topic and in Browse at once. */
+export function useSendMessage(cluster: string, topic: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: Outgoing) =>
+      api<Sent>(`/clusters/${encodeURIComponent(cluster)}/topics/${encodeURIComponent(topic)}/messages`, {
+        method: 'POST',
+        body,
+      }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ['cluster', cluster] }),
+  })
+}
