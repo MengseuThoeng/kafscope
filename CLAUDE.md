@@ -25,7 +25,9 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - The cluster snapshot is shared by the overview, broker and topic pages. The topic list searches, sorts and pages on the server.
 - `service.cache` keeps cluster state for 5 seconds and lets simultaneous requests share one load.
 - In KRaft clusters the controller in the metadata is a random broker. Ask the quorum instead (`quorumLeader`).
-- Browsing (`internal/kafka/messages.go`) sends plain fetch requests, not a consumer: those say how far they read, so gaps from compaction or transactions can't hang it. It merges all partitions by time and involves no consumer group. Live tail must not use a group either.
+- Browsing (`internal/kafka/messages.go`) sends plain fetch requests, not a consumer: those say how far they read, so gaps from compaction or transactions can't hang it. It merges all partitions by time and involves no consumer group.
+- Live tail (`internal/kafka/tail.go`) reads each leader in its own loop on its own connections, and streams over SSE whose event IDs resume it. At most 20 are open, and a browser gets at most 2,000 messages a second.
+- Never cancel a fetch that Kafka is holding open: the client then closes the connection, and other requests on it fail. `fetchOnce` lets sent requests finish.
 - Brokers confirm changes before they apply them. Wait with `await` in `internal/service/topics.go`, so the next page load shows the change.
 - All API paths start with `/api/v1`. Errors are always `{"error":{"code","message"}}`, with a message a user can act on.
 
@@ -72,7 +74,7 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] 2 Brokers overview
 - [x] 3 Topics, including purge
 - [x] 4 Message browser
-- [ ] 5 Live tail
+- [x] 5 Live tail
 - [ ] 6 Consumer groups
 - [ ] 7 Produce message
 - [ ] 8 Release: docs, CI, published image
