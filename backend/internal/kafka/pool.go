@@ -27,6 +27,17 @@ type pooled struct {
 type Client struct {
 	kgo *kgo.Client
 	adm *kadm.Client
+	// opts make more clients with the same settings.
+	opts []kgo.Opt
+}
+
+// separate returns a new client with its own connections. Close it after use.
+func (c *Client) separate() (*Client, error) {
+	cl, err := kgo.NewClient(c.opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &Client{kgo: cl, adm: kadm.NewClient(cl), opts: c.opts}, nil
 }
 
 func NewPool() *Pool { return &Pool{clients: map[string]pooled{}} }
@@ -49,19 +60,20 @@ func (p *Pool) Get(c cluster.Cluster) (*Client, error) {
 		return nil, err
 	}
 	dialer := newSkipDialer(netDialer(tlsCfg))
-	cl, err := kgo.NewClient(append(clientOptions(c),
+	opts := append(clientOptions(c),
 		kgo.Dialer(dialer.Dial),
 		// The client reuses topic metadata for 5 seconds by default. That would
 		// hide changes, and Kafscope has its own cache where it needs one.
 		kgo.MetadataMinAge(100*time.Millisecond),
-	)...)
+	)
+	cl, err := kgo.NewClient(opts...)
 	if err != nil {
 		return nil, err
 	}
 	if ok {
 		old.client.kgo.Close()
 	}
-	client := &Client{kgo: cl, adm: kadm.NewClient(cl)}
+	client := &Client{kgo: cl, adm: kadm.NewClient(cl), opts: opts}
 	p.clients[c.ID] = pooled{c, client}
 	return client, nil
 }
