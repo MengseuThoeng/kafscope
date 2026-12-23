@@ -24,4 +24,5 @@ COPY --from=backend --chown=nonroot:nonroot /out/data /data
 # Inside a container the port is only reachable once it is published.
 ENV KAFSCOPE_ADDR=0.0.0.0:8080 KAFSCOPE_DATA_DIR=/data
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["/kafscope", "-healthcheck"]
 ENTRYPOINT ["/kafscope"]

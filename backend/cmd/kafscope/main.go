@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net"
@@ -25,10 +26,48 @@ import (
 var version = "dev"
 
 func main() {
-	if err := run(); err != nil {
+	showVersion := flag.Bool("version", false, "print the version and exit")
+	healthcheck := flag.Bool("healthcheck", false, "exit 0 if the server on KAFSCOPE_ADDR answers, for container health checks")
+	flag.Parse()
+	var err error
+	switch {
+	case *showVersion:
+		fmt.Println("kafscope", version)
+	case *healthcheck:
+		err = checkHealth()
+	default:
+		err = run()
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "kafscope:", err)
 		os.Exit(1)
 	}
+}
+
+// checkHealth asks the running server for its health. The image has no shell
+// or curl, so the binary does it itself.
+func checkHealth() error {
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		return err
+	}
+	host, port, err := net.SplitHostPort(cfg.Addr)
+	if err != nil {
+		return err
+	}
+	if ip := net.ParseIP(host); host == "" || ip != nil && ip.IsUnspecified() {
+		host = "127.0.0.1"
+	}
+	client := http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get("http://" + net.JoinHostPort(host, port) + "/api/v1/health")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("health check answered %s", resp.Status)
+	}
+	return nil
 }
 
 func run() error {
