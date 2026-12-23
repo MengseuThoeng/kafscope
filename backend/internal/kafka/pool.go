@@ -29,6 +29,20 @@ type Client struct {
 	adm *kadm.Client
 	// opts make more clients with the same settings.
 	opts []kgo.Opt
+
+	mu     sync.Mutex
+	prod   *kgo.Client // started by producer
+	closed bool
+}
+
+func (c *Client) close() {
+	c.kgo.Close()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.closed = true
+	if c.prod != nil {
+		c.prod.Close()
+	}
 }
 
 // separate returns a new client with its own connections. Close it after use.
@@ -71,7 +85,7 @@ func (p *Pool) Get(c cluster.Cluster) (*Client, error) {
 		return nil, err
 	}
 	if ok {
-		old.client.kgo.Close()
+		old.client.close()
 	}
 	client := &Client{kgo: cl, adm: kadm.NewClient(cl), opts: opts}
 	p.clients[c.ID] = pooled{c, client}
@@ -83,7 +97,7 @@ func (p *Pool) Drop(id string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if old, ok := p.clients[id]; ok {
-		old.client.kgo.Close()
+		old.client.close()
 		delete(p.clients, id)
 	}
 }
@@ -94,7 +108,7 @@ func (p *Pool) Close() {
 	defer p.mu.Unlock()
 	p.closed = true
 	for id, c := range p.clients {
-		c.client.kgo.Close()
+		c.client.close()
 		delete(p.clients, id)
 	}
 }

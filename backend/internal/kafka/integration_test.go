@@ -2,6 +2,7 @@ package kafka
 
 import (
 	"context"
+	crand "crypto/rand"
 	"errors"
 	"fmt"
 	"net"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
+	"github.com/twmb/franz-go/pkg/kadm"
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 
@@ -100,6 +102,7 @@ func TestRealKafka(t *testing.T) {
 	t.Run("topics", func(t *testing.T) { testTopics(t, server) })
 	t.Run("messages", func(t *testing.T) { testMessages(t, server) })
 	t.Run("groups", func(t *testing.T) { testGroups(t, server) })
+	t.Run("produce", func(t *testing.T) { testProduce(t, server) })
 }
 
 func testCheck(t *testing.T, server func(string) string) {
@@ -482,4 +485,43 @@ func until(t *testing.T, f func() error) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	t.Fatal(err)
+}
+
+func testProduce(t *testing.T, server func(string) string) {
+	t.Parallel()
+	p := NewPool()
+	defer p.Close()
+	cl, err := p.Get(cluster.Cluster{BootstrapServers: []string{server("9092")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	err = cl.CreateTopic(ctx, NewTopic{Name: "users", Partitions: 3, Replication: 1,
+		Configs: map[string]string{"cleanup.policy": "compact", "max.message.bytes": "2000"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	until(t, func() error {
+		_, err := cl.Produce(ctx, "users", Outgoing{Key: []byte("u1"), Value: []byte("Ana")})
+		return err
+	})
+	if _, err := cl.Produce(ctx, "users", Outgoing{Value: []byte("no key")}); !errors.Is(err, kerr.InvalidRecord) {
+		t.Errorf("compacted topic without a key: %v", err)
+	}
+	// The first offset commit creates __consumer_offsets.
+	offsets := kadm.Offsets{}
+	offsets.Add(kadm.Offset{Topic: "users", Partition: 0, At: 0, LeaderEpoch: -1})
+	if err := cl.adm.CommitAllOffsets(ctx, "produce-test", offsets); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cl.Produce(ctx, "__consumer_offsets", Outgoing{Value: []byte("x")}); !errors.Is(err, ErrInternalTopic) {
+		t.Errorf("internal topic: %v", err)
+	}
+	// Random bytes, because the producer compresses.
+	big := make([]byte, 5000)
+	_, _ = crand.Read(big)
+	if _, err := cl.Produce(ctx, "users", Outgoing{Key: []byte("u2"), Value: big}); !errors.Is(err, kerr.MessageTooLarge) {
+		t.Errorf("too large: %v", err)
+	}
 }
