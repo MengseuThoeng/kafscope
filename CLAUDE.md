@@ -28,6 +28,8 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - Browsing (`internal/kafka/messages.go`) sends plain fetch requests, not a consumer: those say how far they read, so gaps from compaction or transactions can't hang it. It merges all partitions by time and involves no consumer group.
 - Live tail (`internal/kafka/tail.go`) reads each leader in its own loop on its own connections, and streams over SSE whose event IDs resume it. At most 20 are open, and a browser gets at most 2,000 messages a second.
 - Never cancel a fetch that Kafka is holding open: the client then closes the connection, and other requests on it fail. `fetchOnce` lets sent requests finish.
+- Consumer groups (`internal/kafka/groups.go`) get their lag from `kadm.Lag`, which covers both the classic and the newer consumer protocol. `service.Groups` caches the list per cluster for 5 seconds and clears it after every change.
+- Kafka only changes the offsets of a group without members. A reset is previewed first (`/reset/preview`), every new offset lies between the first and next offset of its partition, and the server checks the typed group name.
 - Brokers confirm changes before they apply them. Wait with `await` in `internal/service/topics.go`, so the next page load shows the change.
 - All API paths start with `/api/v1`. Errors are always `{"error":{"code","message"}}`, with a message a user can act on.
 
@@ -56,7 +58,7 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 
 - Frontend code is grouped by feature in `src/features/<name>`. Shared pieces go in `src/components`, primitives in `src/components/ui`.
 - Data read from a cluster uses query keys that start with `['cluster', id]`.
-- Lists use `Table`, failed loads use `QueryError`, states use `StatusDot` with words next to it.
+- Lists use `Table` with `SortHeader`, `Pages` and `useListParams` from `src/components/list.tsx`, failed loads use `QueryError`, states use `StatusDot` with words next to it.
 - Format JSON with `formatJson`. `JSON.parse` rounds 64-bit numbers.
 - Actions that destroy data use `ConfirmDialog` with `typeToConfirm`. List search, sort and page live in the URL.
 - Cluster pages live at `/c/:clusterId/<page>` and use `ClusterPage`, which handles loading and connection errors.
@@ -75,7 +77,7 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] 3 Topics, including purge
 - [x] 4 Message browser
 - [x] 5 Live tail
-- [ ] 6 Consumer groups
+- [x] 6 Consumer groups
 - [ ] 7 Produce message
 - [ ] 8 Release: docs, CI, published image
 
