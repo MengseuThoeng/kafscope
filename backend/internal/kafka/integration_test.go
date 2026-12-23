@@ -53,7 +53,7 @@ func startKafka(t *testing.T) func(port string) string {
 		if err != nil {
 			return err
 		}
-		script := fmt.Sprintf("export KAFKA_ADVERTISED_LISTENERS=OPEN://%s,LOGIN://%s,WRONG://broker.invalid:9095\nexec /etc/kafka/docker/run\n", open, login)
+		script := fmt.Sprintf("export KAFKA_ADVERTISED_LISTENERS=OPEN://%s,LOGIN://%s,WRONG://broker.invalid:9095,BROKER://localhost:9096\nexec /etc/kafka/docker/run\n", open, login)
 		return ctr.CopyToContainer(ctx, []byte(script), "/tmp/start.sh", 0o755)
 	}
 
@@ -61,13 +61,15 @@ func startKafka(t *testing.T) func(port string) string {
 		testcontainers.WithExposedPorts("9092/tcp", "9094/tcp", "9095/tcp"),
 		testcontainers.WithEntrypoint("sh", "-c", "while [ ! -s /tmp/start.sh ]; do sleep 0.1; done; exec bash /tmp/start.sh"),
 		testcontainers.WithEnv(map[string]string{
-			"KAFKA_NODE_ID":                                    "1",
-			"KAFKA_PROCESS_ROLES":                              "broker,controller",
-			"KAFKA_CONTROLLER_QUORUM_VOTERS":                   "1@localhost:9093",
-			"KAFKA_CONTROLLER_LISTENER_NAMES":                  "CONTROLLER",
-			"KAFKA_LISTENERS":                                  "OPEN://:9092,CONTROLLER://:9093,LOGIN://:9094,WRONG://:9095",
-			"KAFKA_LISTENER_SECURITY_PROTOCOL_MAP":             "OPEN:PLAINTEXT,CONTROLLER:PLAINTEXT,LOGIN:SASL_PLAINTEXT,WRONG:PLAINTEXT",
-			"KAFKA_INTER_BROKER_LISTENER_NAME":                 "OPEN",
+			"KAFKA_NODE_ID":                        "1",
+			"KAFKA_PROCESS_ROLES":                  "broker,controller",
+			"KAFKA_CONTROLLER_QUORUM_VOTERS":       "1@localhost:9093",
+			"KAFKA_CONTROLLER_LISTENER_NAMES":      "CONTROLLER",
+			"KAFKA_LISTENERS":                      "OPEN://:9092,CONTROLLER://:9093,LOGIN://:9094,WRONG://:9095,BROKER://:9096",
+			"KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "OPEN:PLAINTEXT,CONTROLLER:PLAINTEXT,LOGIN:SASL_PLAINTEXT,WRONG:PLAINTEXT,BROKER:PLAINTEXT",
+			// The broker talks to itself here: the addresses for tests point at
+			// the host, which the container may not reach.
+			"KAFKA_INTER_BROKER_LISTENER_NAME":                 "BROKER",
 			"KAFKA_SASL_ENABLED_MECHANISMS":                    "PLAIN",
 			"KAFKA_LISTENER_NAME_LOGIN_PLAIN_SASL_JAAS_CONFIG": `org.apache.kafka.common.security.plain.PlainLoginModule required user_admin="right";`,
 			"KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR":           "1",
