@@ -46,8 +46,13 @@ var statusByCode = map[service.Code]int{
 
 // handle turns the result of f into a response with the given success status.
 func handle(status int, f func(*http.Request) (any, error)) http.HandlerFunc {
+	return handleUpTo(maxBody, status, f)
+}
+
+// handleUpTo is handle for requests whose body may be up to limit bytes.
+func handleUpTo(limit int64, status int, f func(*http.Request) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		v, err := f(r)
 		if err != nil {
 			fail(w, r, err)

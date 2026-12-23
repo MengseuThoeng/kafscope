@@ -51,6 +51,7 @@ func New(opts Options) http.Handler {
 			topicRoutes(r, opts.Topics)
 			messageRoutes(r, opts.Messages)
 			tailRoutes(r, opts.Messages)
+			produceRoutes(r, opts.Messages)
 			groupRoutes(r, opts.Groups)
 		})
 	})

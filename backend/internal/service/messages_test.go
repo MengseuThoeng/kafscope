@@ -6,6 +6,7 @@ import (
 
 	"github.com/twmb/franz-go/pkg/kfake"
 
+	"github.com/MengseuThoeng/kafscope/backend/internal/cluster"
 	"github.com/MengseuThoeng/kafscope/backend/internal/kafka"
 )
 
@@ -59,4 +60,29 @@ func TestMessageErrors(t *testing.T) {
 	if p, err := s.Browse(ctx, "env-fake", "orders", MessageQuery{}); err != nil || p.Next != "" || p.Stopped != kafka.StopEnd {
 		t.Errorf("an empty topic is fine, got %+v, %v", p, err)
 	}
+}
+
+func TestSendChecksTheTopic(t *testing.T) {
+	clusters, conns, _ := setupKafka(t, kfake.SeedTopics(2, "orders"))
+	s, ctx := NewMessages(conns), t.Context()
+	one := int32(1)
+	if sent, err := s.Send(ctx, "env-fake", "orders", kafka.Outgoing{Partition: &one, Value: []byte("x")}); err != nil || sent.Partition != 1 {
+		t.Fatalf("sent %+v, %v", sent, err)
+	}
+	five := int32(5)
+	_, err := s.Send(ctx, "env-fake", "orders", kafka.Outgoing{Partition: &five})
+	wantCode(t, err, CodeInvalid, "partition")
+	_, err = s.Send(ctx, "env-fake", "orders", kafka.Outgoing{Value: make([]byte, maxSendBytes+1)})
+	wantCode(t, err, CodeInvalid, "value")
+	_, err = s.Send(ctx, "env-fake", "gone", kafka.Outgoing{})
+	wantCode(t, err, CodeTopicNotFound, "")
+
+	c, err := clusters.Create(ctx, ClusterInput{Cluster: cluster.Cluster{
+		Name: "Locked", BootstrapServers: clusters.managed[0].BootstrapServers, ReadOnly: true,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.Send(ctx, c.ID, "orders", kafka.Outgoing{Value: []byte("x")})
+	wantCode(t, err, CodeReadOnly, "")
 }
