@@ -1,6 +1,7 @@
 import { vi } from 'vitest'
 import type { Broker, Config, Overview } from '@/features/brokers/api'
 import type { Cluster } from '@/features/clusters/api'
+import type { Group, GroupDetails, GroupPage } from '@/features/consumers/api'
 import type { Message, MessagePage } from '@/features/messages/api'
 import type { Topic, TopicDetails, TopicPage } from '@/features/topics/api'
 
@@ -94,6 +95,41 @@ export const messagePage = (messages: Message[], over: Partial<MessagePage> = {}
   ...over,
 })
 
+export const group = (over: Partial<Group> = {}): Group => ({
+  name: 'billing',
+  state: 'Stable',
+  type: 'classic',
+  protocolType: 'consumer',
+  coordinator: 1,
+  members: 1,
+  lag: 12,
+  topics: [{ name: 'orders', partitions: 2, lag: 12 }],
+  error: null,
+  ...over,
+})
+
+export const groupPage = (groups: Group[], over: Partial<GroupPage> = {}): GroupPage => ({
+  groups,
+  total: groups.length,
+  page: 1,
+  pageSize: 50,
+  ...over,
+})
+
+/** Partition 0 is 10 behind, partition 1 has no committed offset. */
+export const groupDetails = (over: Partial<GroupDetails> = {}): GroupDetails => ({
+  ...group(),
+  assignor: 'range',
+  memberList: [
+    { id: 'm-1', instanceId: '', clientId: 'billing-app', host: '/10.0.0.7', assigned: [{ topic: 'orders', partitions: [0, 1] }] },
+  ],
+  offsets: [
+    { topic: 'orders', partition: 0, committed: 90, end: 100, lag: 10, member: 'm-1' },
+    { topic: 'orders', partition: 1, committed: null, end: 2, lag: 2, member: 'm-1' },
+  ],
+  ...over,
+})
+
 type Reply = { status?: number; body?: unknown }
 
 /** Replaces fetch with a small Kafscope server. `replies` overrides routes such as `GET /clusters/c1/status`. */
@@ -117,6 +153,8 @@ export function startServer(clusters: Cluster[], replies: Record<string, Reply> 
       if (route.endsWith('/overview')) return Response.json(overview())
       if (route.endsWith('/brokers')) return Response.json([broker({ controller: true })])
       if (route.includes('/topics?')) return Response.json(topicPage([topic()]))
+      if (route.includes('/groups?')) return Response.json(groupPage([group()]))
+      if (/^GET .*\/groups\/[^/]+$/.test(route)) return Response.json(groupDetails())
       if (/^GET .*\/topics\/[^/]+$/.test(route)) return Response.json(topicDetails())
       if (route.endsWith('/configs')) return Response.json(configs)
       if (route === 'POST /clusters') {

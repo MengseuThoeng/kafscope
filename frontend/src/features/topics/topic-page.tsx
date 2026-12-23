@@ -17,6 +17,7 @@ import { formatBytes, formatNumber, plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { topicConfigsQuery, topicQuery, useDeleteTopic, usePurgeTopic, type Partition } from './api'
 import { EditSettingDialog } from './edit-setting'
+import { TopicGroups } from './topic-groups'
 import { TopicState } from './topic-state'
 
 export function TopicPage() {
@@ -38,7 +39,7 @@ export function TopicPage() {
 
 function TopicView({ cluster, name }: { cluster: Cluster; name: string }) {
   const [params] = useSearchParams()
-  const settings = params.get('tab') === 'settings'
+  const tab = params.get('tab') ?? ''
   const topic = useQuery(topicQuery(cluster.id, name))
   const [dialog, setDialog] = useState<'purge' | 'delete'>()
   const [removed, setRemoved] = useState<number>()
@@ -100,11 +101,14 @@ function TopicView({ cluster, name }: { cluster: Cluster; name: string }) {
 
       <div className="mt-6" />
       <Tabs label="Topic">
-        <Tab to="?" label="Partitions" active={!settings} />
-        <Tab to="?tab=settings" label="Settings" active={settings} />
+        <Tab to="?" label="Partitions" active={tab === ''} />
+        <Tab to="?tab=consumers" label="Consumer groups" active={tab === 'consumers'} />
+        <Tab to="?tab=settings" label="Settings" active={tab === 'settings'} />
       </Tabs>
-      {settings ? (
+      {tab === 'settings' ? (
         <Settings cluster={cluster} name={name} editable={!cluster.readOnly && !t.internal} />
+      ) : tab === 'consumers' ? (
+        <TopicGroups cluster={cluster} topic={name} />
       ) : (
         <Partitions partitions={t.partitionList} />
       )}

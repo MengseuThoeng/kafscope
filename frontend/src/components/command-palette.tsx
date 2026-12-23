@@ -1,11 +1,12 @@
 import { Command } from 'cmdk'
 import { useQuery } from '@tanstack/react-query'
-import { Database, MoonStar, Plus, Search, Rows3, Settings2, Sun } from 'lucide-react'
+import { Database, MoonStar, Plus, Search, Rows3, Settings2, Sun, Users } from 'lucide-react'
 import { Dialog } from 'radix-ui'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { clustersQuery } from '@/features/clusters/api'
 import { clusterPath, useCurrentCluster } from '@/features/clusters/current-cluster'
+import { groupsQuery } from '@/features/consumers/api'
 import { topicsQuery } from '@/features/topics/api'
 import { toggleTheme, useTheme } from '@/lib/theme'
 import { navItems } from './nav'
@@ -32,7 +33,13 @@ export function CommandPalette({ open, onOpenChange }: Props) {
     enabled: open && !!current && search.length > 1,
     refetchInterval: false,
   })
+  const groups = useQuery({
+    ...groupsQuery(current?.id ?? '', { search, pageSize: 4 }),
+    enabled: open && !!current && search.length > 1,
+    refetchInterval: false,
+  })
   const found = search.length > 1 ? (topics.data?.topics ?? []) : []
+  const foundGroups = search.length > 1 ? (groups.data?.groups ?? []) : []
 
   const run = (action: () => void) => () => {
     onOpenChange(false)
@@ -61,7 +68,7 @@ export function CommandPalette({ open, onOpenChange }: Props) {
               <Command.Input
                 value={text}
                 onValueChange={setText}
-                placeholder="Go to a topic or page, or run a command"
+                placeholder="Go to a topic, group or page, or run a command"
                 className="h-11 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
               />
             </div>
@@ -93,6 +100,19 @@ export function CommandPalette({ open, onOpenChange }: Props) {
                   >
                     <Rows3 />
                     <span className="truncate font-mono text-[13px]">{t.name}</span>
+                  </Command.Item>
+                ))}
+              {current &&
+                foundGroups.map((g) => (
+                  <Command.Item
+                    key={g.name}
+                    value={`Consumer group ${g.name}`}
+                    className={itemClass}
+                    onSelect={run(() => void navigate(clusterPath(current.id, `consumers/${encodeURIComponent(g.name)}`)))}
+                  >
+                    <Users />
+                    <span className="truncate font-mono text-[13px]">{g.name}</span>
+                    <span className="ml-auto text-xs text-muted-foreground">Consumer group</span>
                   </Command.Item>
                 ))}
               {clusters
