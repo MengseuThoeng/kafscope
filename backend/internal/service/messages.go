@@ -20,9 +20,14 @@ const (
 )
 
 // Messages reads messages. It never joins a consumer group or commits offsets.
-type Messages struct{ conns *Connections }
+type Messages struct {
+	conns *Connections
+	tails chan struct{} // holds one value per open tail
+}
 
-func NewMessages(conns *Connections) *Messages { return &Messages{conns} }
+func NewMessages(conns *Connections) *Messages {
+	return &Messages{conns: conns, tails: make(chan struct{}, MaxTails)}
+}
 
 type MessageQuery struct {
 	// From is newest (the default), oldest, offset or time.
@@ -132,6 +137,8 @@ func partitionError(topic string, partition *int32, err error) error {
 	switch {
 	case partition != nil && errors.Is(err, kerr.UnknownTopicOrPartition):
 		return &Error{Code: CodeTopicNotFound, Message: fmt.Sprintf("The topic %s or its partition %d does not exist.", topic, *partition)}
+	case errors.Is(err, kerr.UnknownTopicID):
+		return &Error{Code: CodeTopicNotFound, Message: fmt.Sprintf("The topic %s was deleted.", topic)}
 	case errors.Is(err, kerr.TopicAuthorizationFailed):
 		return &Error{Code: CodeKafka, Message: fmt.Sprintf("This user is not allowed to read messages from %s.", topic)}
 	}

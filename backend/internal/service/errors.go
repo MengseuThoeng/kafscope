@@ -13,6 +13,7 @@ const (
 	CodeTopicNotFound   Code = "topic_not_found"
 	CodeTopicExists     Code = "topic_exists"
 	CodeMessageNotFound Code = "message_not_found"
+	CodeTooManyTails    Code = "too_many_tails"
 	CodeKafka           Code = "kafka_error"
 	CodeBrokerNotFound  Code = "broker_not_found"
 	CodeBrokerOffline   Code = "broker_offline"

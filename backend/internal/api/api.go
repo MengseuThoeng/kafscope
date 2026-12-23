@@ -49,6 +49,7 @@ func New(opts Options) http.Handler {
 			brokerRoutes(r, opts.Brokers)
 			topicRoutes(r, opts.Topics)
 			messageRoutes(r, opts.Messages)
+			tailRoutes(r, opts.Messages)
 		})
 	})
 
