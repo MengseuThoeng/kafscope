@@ -74,6 +74,10 @@ func startKafka(t *testing.T) func(port string) string {
 			// A single broker can't hold the usual three copies.
 			"KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR": "1",
 			"KAFKA_TRANSACTION_STATE_LOG_MIN_ISR":            "1",
+			// Kafka creates these with 50 partitions on first use, which takes
+			// long on a small CI machine.
+			"KAFKA_OFFSETS_TOPIC_NUM_PARTITIONS":         "1",
+			"KAFKA_TRANSACTION_STATE_LOG_NUM_PARTITIONS": "1",
 		}),
 		testcontainers.WithAdditionalLifecycleHooks(testcontainers.ContainerLifecycleHooks{
 			PostStarts: []testcontainers.ContainerHook{start},
@@ -292,7 +296,7 @@ func testMessages(t *testing.T, server func(string) string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	if err := cl.CreateTopic(ctx, NewTopic{Name: "tx", Partitions: 1, Replication: 1}); err != nil {
 		t.Fatal(err)
