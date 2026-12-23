@@ -1,0 +1,62 @@
+import { ArrowDown, ArrowUp } from 'lucide-react'
+import { useSearchParams } from 'react-router'
+import { Button } from '@/components/ui/button'
+import { formatNumber } from '@/lib/format'
+
+/** Search, sort and page live in the address, so that links and the back button keep them. */
+export function useListParams() {
+  const [params, setParams] = useSearchParams()
+  const change = (name: string, value: string) =>
+    setParams(
+      (old) => {
+        const next = new URLSearchParams(old)
+        if (value) next.set(name, value)
+        else next.delete(name)
+        if (name !== 'page') next.delete('page')
+        return next
+      },
+      { replace: name !== 'page' },
+    )
+  return [params, change] as const
+}
+
+interface SortHeaderProps {
+  by: string
+  label: string
+  /** Aligned right, and sorted from high to low first. */
+  numeric?: boolean
+  sort: string
+  onSort: (sort: string) => void
+}
+
+export function SortHeader({ by, label, numeric, sort, onSort }: SortHeaderProps) {
+  const direction = sort === by ? 'ascending' : sort === `-${by}` ? 'descending' : undefined
+  const next = direction === 'descending' || (!direction && !numeric) ? by : `-${by}`
+  const Icon = direction === 'ascending' ? ArrowUp : ArrowDown
+  return (
+    <th scope="col" aria-sort={direction} className={numeric ? 'text-right' : undefined}>
+      <button type="button" onClick={() => onSort(next)} className="inline-flex items-center gap-1 hover:text-foreground">
+        {label}
+        {direction && <Icon aria-hidden="true" className="size-3" />}
+      </button>
+    </th>
+  )
+}
+
+export function Pages({ page: p, onPage }: { page: { total: number; page: number; pageSize: number }; onPage: (page: number) => void }) {
+  const last = Math.ceil(p.total / p.pageSize)
+  if (last <= 1) return null
+  return (
+    <nav aria-label="Pages" className="mt-4 flex items-center justify-end gap-2">
+      <span className="mr-2 text-xs text-muted-foreground tabular-nums">
+        Page {formatNumber(p.page)} of {formatNumber(last)}
+      </span>
+      <Button variant="outline" disabled={p.page <= 1} onClick={() => onPage(p.page - 1)}>
+        Previous
+      </Button>
+      <Button variant="outline" disabled={p.page >= last} onClick={() => onPage(p.page + 1)}>
+        Next
+      </Button>
+    </nav>
+  )
+}
