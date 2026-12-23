@@ -1,12 +1,50 @@
 # Kafscope
 
-Kafscope — a UI for Apache Kafka. Open source, and built to be fast, clean and pleasant to use.
+Kafscope — a UI for Apache Kafka. Open source, one small binary, and built to be fast, clean and pleasant to use.
 
-> Early development. You can connect to clusters, check their brokers and health, manage topics, browse messages, watch new ones arrive, and follow consumer groups and their lag, and send messages today. A first release with docs and a published image comes next.
+[![CI](https://github.com/MengseuThoeng/kafscope/actions/workflows/ci.yml/badge.svg)](https://github.com/MengseuThoeng/kafscope/actions/workflows/ci.yml)
 
-## Run it
+## What it does
 
-You need Docker.
+- **Clusters**: connect with SASL and TLS, test a connection step by step with errors that say what to fix, and mark clusters read-only.
+- **Brokers**: health, the controller, disk use, and partitions that are offline or out of sync.
+- **Topics**: search, create, change settings, purge and delete.
+- **Messages**: browse by time or offset with search, read JSON with exact 64-bit numbers, and watch new messages arrive live.
+- **Consumer groups**: lag by partition, members, and resetting offsets with a preview of every change.
+- **Send messages** with a key, headers and a chosen partition.
+
+Everything is keyboard friendly: `/` searches, `g` then a letter changes page.
+
+Safety is built into the server, not only the UI:
+
+- Deleting a topic, purging it, deleting a group and resetting offsets all need the name typed out.
+- Read-only clusters refuse every change.
+- Every scan of a topic has limits, and browsing never joins a consumer group.
+
+## Install
+
+### Docker
+
+```
+docker run -d --name kafscope -p 127.0.0.1:8080:8080 -v kafscope-data:/data \
+  -e KAFSCOPE_CLUSTERS_0_NAME=Production \
+  -e KAFSCOPE_CLUSTERS_0_BOOTSTRAP_SERVERS=kafka-1:9092,kafka-2:9092 \
+  ghcr.io/mengseuthoeng/kafscope:latest
+```
+
+Open http://localhost:8080. The image runs on amd64 and arm64, as a user without root, and has a health check. Tags are `latest`, a version such as `0.1.0`, or `0.1` for its latest patch.
+
+The clusters are optional: you can also add them in the UI.
+
+### Binary
+
+Download the archive for your system from [Releases](https://github.com/MengseuThoeng/kafscope/releases), unpack it and run `kafscope`. It serves the UI on http://localhost:8080 and keeps its data in your user config folder. `checksums.txt` lists the SHA-256 of each archive.
+
+The binaries are not signed yet. On macOS, run `xattr -d com.apple.quarantine kafscope` once. On Windows, choose **More info** and then **Run anyway** in SmartScreen.
+
+### Try it with a sample Kafka
+
+You need Docker and this repository.
 
 ```
 docker compose up --build
@@ -47,7 +85,9 @@ If Kafscope runs in Docker and Kafka runs on your computer, use `host.docker.int
 
 ## Security
 
-Kafscope has no login yet. Anyone who can open it can use it, so the compose file only publishes it on `127.0.0.1`. Don't expose it to a network you don't trust.
+Kafscope has no login yet. Anyone who can open it can use it, so the examples here only publish it on `127.0.0.1`. Don't expose it to a network you don't trust. To share it with a team, put it behind a proxy that asks for a login, add the host name to `KAFSCOPE_ALLOWED_HOSTS`, and mark production clusters read-only.
+
+To report a security problem, see [SECURITY.md](SECURITY.md).
 
 Saved passwords and private keys are encrypted. The key is `secret.key` in the data folder, next to the database, so anyone who can copy that whole folder can decrypt them. Set `KAFSCOPE_SECRET_KEY` to keep the key somewhere else. If the key is lost, saved clusters can't be read.
 
@@ -65,22 +105,7 @@ The API only answers to `localhost` and IP addresses, which stops other websites
 
 ## Develop
 
-You need Go 1.27+ and Node 24+.
-
-```
-docker compose up -d kafka seed
-cd backend && go run ./cmd/kafscope
-cd frontend && npm install && npm run dev
-```
-
-Open http://localhost:5173. Changes to the frontend show up at once.
-
-Checks:
-
-```
-cd backend && go vet ./... && go test ./...   # add -short to skip tests that need Docker
-cd frontend && npm run lint && npm test && npm run build
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, the checks and how releases work.
 
 ## Keyboard shortcuts
 
@@ -88,6 +113,8 @@ cd frontend && npm run lint && npm test && npm run build
 |---|---|
 | `/` or `Ctrl K` | Search |
 | `g` then `b`, `t`, `c` or `m` | Go to brokers, topics, consumers or messages |
+| `j` and `k` | Next and previous message in the message panel |
+| `Ctrl Enter` | Send, in the send message dialog |
 
 ## License
 

@@ -1,0 +1,31 @@
+# Changelog
+
+Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
+
+## 0.1.0 - 2026-12-23
+
+The first release.
+
+- **Clusters.**
+  - Connect with SASL (PLAIN, SCRAM) and TLS, from the UI or from environment variables.
+  - A connection test explains each failed step.
+  - Saved passwords are encrypted.
+  - Clusters can be read-only.
+- **Brokers.** Cluster health, the active controller, disk use per broker, broker settings, and partitions that are offline or out of sync.
+- **Topics.**
+  - Search, sort and page on the server.
+  - Create, change settings, purge and delete, with the name typed out to purge or delete.
+  - See which consumer groups read each topic.
+- **Messages.**
+  - Browse every partition merged by time, from the newest, the oldest, an offset or a time, with search.
+  - Scans are limited to 50,000 messages or 15 seconds.
+  - JSON keeps 64-bit numbers exact.
+- **Live tail.** New messages over Server-Sent Events, with pause, search and a partition filter. It reconnects without missing anything and keeps up with busy topics.
+- **Consumer groups.**
+  - Lag by partition and the members, for both the classic and the newer consumer protocol.
+  - Reset offsets to the start, the end, a time, an offset or by a number of messages, with a preview first.
+  - Delete groups.
+- **Send messages** with a key, headers, a chosen partition, and a text, JSON, base64 or null value. Keys choose the partition as Kafka's own producer does.
+- **Packaging.**
+  - One binary with the UI inside, for Linux, macOS and Windows on amd64 and arm64.
+  - A 32 MB container image for amd64 and arm64 with a health check.

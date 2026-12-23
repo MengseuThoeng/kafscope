@@ -51,7 +51,11 @@ cd backend && go test ./...        # backend tests, -short skips the ones that n
 cd backend && go run ./cmd/kafscope
 cd frontend && npm run dev         # http://localhost:5173, proxies /api to :8080
 cd frontend && npm run lint && npm test && npm run build
+scripts/build-release.sh v0.1.0    # release archives in dist/
+scripts/smoke-test.sh <image>      # checks that an image becomes healthy
 ```
+
+CI (`.github/workflows/ci.yml`) runs all checks, with `-race` and govulncheck, and smoke-tests the image. Pushing a tag `v*` runs `release.yml`: binaries on GitHub Releases with the notes from `CHANGELOG.md`, and the image on `ghcr.io/mengseuthoeng/kafscope`. Add a changelog section before tagging.
 
 Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from the host.
 
@@ -80,6 +84,6 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] 5 Live tail
 - [x] 6 Consumer groups
 - [x] 7 Produce message
-- [ ] 8 Release: docs, CI, published image
+- [x] 8 Release: docs, CI, published image
 
 Later, keep the design open for: Schema Registry, Kafka Connect, ACLs, login + RBAC + audit log, metrics and alerting.
