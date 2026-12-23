@@ -7,6 +7,7 @@ import { QueryError } from '@/components/query-error'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { StatusDot } from '@/components/ui/status-dot'
+import { Tab, Tabs } from '@/components/tabs'
 import { Table } from '@/components/ui/table'
 import type { Config } from '@/features/brokers/api'
 import type { Cluster } from '@/features/clusters/api'
@@ -97,10 +98,11 @@ function TopicView({ cluster, name }: { cluster: Cluster; name: string }) {
           (removed === 0 ? 'The topic was already empty.' : `Purged about ${plural(removed, 'message')}. Kafka frees the disk space later.`)}
       </p>
 
-      <nav aria-label="Topic" className="mt-6 mb-4 flex gap-5 border-b">
+      <div className="mt-6" />
+      <Tabs label="Topic">
         <Tab to="?" label="Partitions" active={!settings} />
         <Tab to="?tab=settings" label="Settings" active={settings} />
-      </nav>
+      </Tabs>
       {settings ? (
         <Settings cluster={cluster} name={name} editable={!cluster.readOnly && !t.internal} />
       ) : (
@@ -123,19 +125,6 @@ function TopicView({ cluster, name }: { cluster: Cluster; name: string }) {
   )
 }
 
-const Tab = ({ to, label, active }: { to: string; label: string; active: boolean }) => (
-  <Link
-    to={to}
-    replace
-    aria-current={active ? 'page' : undefined}
-    className={cn(
-      '-mb-px border-b-2 pb-2 font-medium',
-      active ? 'border-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
-    )}
-  >
-    {label}
-  </Link>
-)
 
 const count = (p: Partition) => (p.start === null || p.end === null ? null : p.end - p.start)
 

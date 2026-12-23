@@ -46,6 +46,7 @@
 }
 
 @theme inline {
+  --animate-arrive: arrive 1.5s ease-out;
   --font-sans: 'Instrument Sans Variable', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
   --color-background: var(--background);
@@ -79,5 +80,12 @@
   }
   button:not(:disabled) {
     cursor: pointer;
+  }
+}
+
+/* Marks a new row in live tail, then fades. */
+@keyframes arrive {
+  from {
+    background-color: var(--accent);
   }
 }
