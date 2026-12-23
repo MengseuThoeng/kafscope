@@ -32,6 +32,7 @@ func TestClusterEndpoints(t *testing.T) {
 	h := New(Options{
 		UI: http.NotFoundHandler(), Clusters: clusters,
 		Brokers: service.NewBrokers(conns), Topics: service.NewTopics(conns), Messages: service.NewMessages(conns),
+		Groups: service.NewGroups(conns),
 	})
 	for _, tc := range []struct {
 		method, path, body, want string
@@ -55,6 +56,12 @@ func TestClusterEndpoints(t *testing.T) {
 		{"GET", "k/topics/a.b/messages/0/3", "", "message_not_found", 404},
 		{"GET", "k/topics/a.b/messages/0/x", "", "invalid_input", 400},
 		{"POST", "k/topics/a.b/purge", `{"confirm":"a.b"}`, `{"removed":0}`, 200},
+		{"GET", "k/groups", "", `{"groups":[],"total":0,"page":1,"pageSize":50}`, 200},
+		{"GET", "k/groups/nope", "", "group_not_found", 404},
+		{"POST", "k/groups/nope/reset/preview", `{"to":"latest"}`, "group_not_found", 404},
+		{"POST", "k/groups/nope/reset/preview", `{"to":"later"}`, `"field":"to"`, 400},
+		{"POST", "k/groups/nope/reset", `{"to":"latest","confirm":"x"}`, `"field":"confirm"`, 400},
+		{"DELETE", "k/groups/nope", `{"confirm":"nope"}`, "group_not_found", 404},
 		{"DELETE", "k/topics/a.b", `{}`, `"field":"confirm"`, 400},
 		{"DELETE", "k/topics/a.b", `{"confirm":"a.b"}`, "", 204},
 		{"GET", "k/topics/a.b", "", "topic_not_found", 404},

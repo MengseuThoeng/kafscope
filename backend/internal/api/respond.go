@@ -35,6 +35,8 @@ var statusByCode = map[service.Code]int{
 	service.CodeReadOnly:        http.StatusForbidden,
 	service.CodeTopicNotFound:   http.StatusNotFound,
 	service.CodeTopicExists:     http.StatusConflict,
+	service.CodeGroupNotFound:   http.StatusNotFound,
+	service.CodeGroupActive:     http.StatusConflict,
 	service.CodeMessageNotFound: http.StatusNotFound,
 	service.CodeTooManyTails:    http.StatusTooManyRequests,
 	service.CodeKafka:           http.StatusBadGateway,

@@ -12,6 +12,8 @@ const (
 	CodeReadOnly        Code = "read_only"
 	CodeTopicNotFound   Code = "topic_not_found"
 	CodeTopicExists     Code = "topic_exists"
+	CodeGroupNotFound   Code = "group_not_found"
+	CodeGroupActive     Code = "group_active"
 	CodeMessageNotFound Code = "message_not_found"
 	CodeTooManyTails    Code = "too_many_tails"
 	CodeKafka           Code = "kafka_error"
