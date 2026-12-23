@@ -298,6 +298,27 @@ func testMessages(t *testing.T, server func(string) string) {
 		t.Fatal(err)
 	}
 	defer producer.Close()
+	// A live tail started now sees what is committed, and nothing aborted.
+	tailed := make(chan string, 10)
+	tailCtx, stopTail := context.WithCancel(ctx)
+	defer stopTail()
+	ready := make(chan struct{})
+	go func() {
+		_ = cl.Tail(tailCtx, "tx", TailQuery{}, func(b TailBatch) error {
+			if b.Unavailable != nil && len(b.Messages) == 0 {
+				select {
+				case <-ready:
+				default:
+					close(ready)
+				}
+			}
+			for _, m := range b.Messages {
+				tailed <- string(m.Value.Bytes)
+			}
+			return nil
+		})
+	}()
+	<-ready
 	for i, commit := range []bool{true, false, true, false} {
 		if err := producer.BeginTransaction(); err != nil {
 			t.Fatal(err)
@@ -310,6 +331,16 @@ func testMessages(t *testing.T, server func(string) string) {
 		}
 	}
 
+	for _, want := range []string{"0", "2"} {
+		select {
+		case got := <-tailed:
+			if got != want {
+				t.Errorf("live tail got %s, want %s", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("live tail did not get %s", want)
+		}
+	}
 	for _, from := range []BrowseFrom{FromNewest, FromOldest} {
 		start := time.Now()
 		r, err := cl.Browse(ctx, "tx", BrowseQuery{From: from, Limit: 10})
