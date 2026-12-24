@@ -14,6 +14,7 @@ export const cluster = (over: Partial<Cluster> = {}): Cluster => ({
   managed: false,
   tls: { enabled: false, skipVerify: false, caCert: '', clientCert: '', hasClientKey: false },
   sasl: { mechanism: '', username: '', hasPassword: false },
+  schemaRegistry: { url: '', username: '', hasPassword: false },
   ...over,
 })
 
@@ -149,7 +150,7 @@ export function startServer(clusters: Cluster[], replies: Record<string, Reply> 
       if (route === 'GET /health') return Response.json({ status: 'ok', version: 'v1' })
       if (route === 'GET /clusters') return Response.json(clusters)
       if (route.endsWith('/status') || route === 'POST /clusters/test') {
-        return Response.json({ clusterId: 'k', brokers: 1, warnings: [] })
+        return Response.json({ clusterId: 'k', brokers: 1, warnings: [], schemaRegistry: false })
       }
       if (route.endsWith('/overview')) return Response.json(overview())
       if (route.endsWith('/brokers')) return Response.json([broker({ controller: true })])

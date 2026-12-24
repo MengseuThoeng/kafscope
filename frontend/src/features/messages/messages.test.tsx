@@ -204,3 +204,42 @@ test('exports what Browse shows, and says why it stopped', async () => {
   expect(urls[1]).toMatch(/where=a\+%3D\+1&format=csv&limit=1000$/)
   click.mockRestore()
 })
+
+test('shows data that has a schema as JSON, but copies the original', async () => {
+  const user = userEvent.setup()
+  const value = { base64: 'AAAAAAEIcGFpZA==', size: 10, truncated: false }
+  const decoded = { schemaId: 1, type: 'avro' as const, text: '{"status":"paid"}', truncated: false }
+  startServer([cluster({ schemaRegistry: { url: 'http://sr', username: '', hasPassword: false } })], {
+    [`${api}?`]: {
+      body: messagePage([
+        message(2, '', { value: { ...value, decoded } }),
+        message(1, '', { value: { ...value, decoded: { schemaId: 9, truncated: false, problem: 'Schema 9 is not in the Schema Registry.' } } }),
+      ]),
+    },
+  })
+  open()
+  await screen.findByText('{"status":"paid"}')
+  screen.getByText('Some messages could not be decoded. Schema 9 is not in the Schema Registry.')
+  await user.click(screen.getByRole('button', { name: 'Open message at partition 0, offset 2' }))
+  const panel = within(screen.getByRole('dialog', { name: 'Message' }))
+  panel.getByText('10 B, Avro with schema 1')
+  panel.getByText('"paid"')
+  await user.click(panel.getByRole('button', { name: 'Show original' }))
+  panel.getByText('AAAAAAEIcGFpZA==')
+  await user.click(panel.getByRole('button', { name: 'Decode' }))
+  await user.keyboard('j')
+  panel.getByText('Schema 9 is not in the Schema Registry.')
+  await user.keyboard('k')
+  await user.click(panel.getByRole('button', { name: 'Copy to new message' }))
+  await screen.findByDisplayValue('AAAAAAEIcGFpZA==')
+})
+
+test('suggests a Schema Registry for data that looks like it needs one', async () => {
+  const user = userEvent.setup()
+  startServer([cluster()], {
+    [`${api}?`]: { body: messagePage([message(1, '', { value: { base64: 'AAAAAAEIcGFpZA==', size: 10, truncated: false } })]) },
+  })
+  open()
+  await user.click(await screen.findByRole('button', { name: /^Open message/ }))
+  await screen.findByText(/add a Schema Registry to this cluster/)
+})

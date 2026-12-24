@@ -31,6 +31,9 @@ interface FormState {
   mechanism: Mechanism
   username: string
   password: string
+  registry: string
+  registryUsername: string
+  registryPassword: string
 }
 
 const initialState = (c?: Cluster): FormState => ({
@@ -46,6 +49,9 @@ const initialState = (c?: Cluster): FormState => ({
   mechanism: c?.sasl.mechanism ?? '',
   username: c?.sasl.username ?? '',
   password: '',
+  registry: c?.schemaRegistry.url ?? '',
+  registryUsername: c?.schemaRegistry.username ?? '',
+  registryPassword: '',
 })
 
 /** An empty secret means "keep it" when one is saved. */
@@ -67,6 +73,11 @@ const toRequest = (f: FormState, saved?: Cluster): ClusterRequest => ({
     mechanism: f.mechanism,
     username: f.username,
     password: secret(f.password, saved?.sasl.hasPassword),
+  },
+  schemaRegistry: {
+    url: f.registry,
+    username: f.registryUsername,
+    password: secret(f.registryPassword, saved?.schemaRegistry.hasPassword),
   },
 })
 
@@ -269,6 +280,60 @@ function ClusterForm({ cluster, onClose }: { cluster?: Cluster; onClose: () => v
             </>
           )}
         </div>
+
+        <div className="space-y-4 border-t pt-5">
+          <Field
+            label="Schema Registry"
+            hint="Optional. Shows Avro and Protobuf messages as readable JSON."
+            error={errorFor('schemaRegistry.url')}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                autoComplete="off"
+                spellCheck={false}
+                className="font-mono text-[13px]"
+                placeholder="http://schema-registry:8081"
+                value={form.registry}
+                onChange={(e) => set('registry', e.target.value)}
+              />
+            )}
+          </Field>
+          {form.registry.trim() && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Registry username" hint="Leave empty for no login.">
+                {(control) => (
+                  <Input
+                    {...control}
+                    autoComplete="off"
+                    value={form.registryUsername}
+                    onChange={(e) => set('registryUsername', e.target.value)}
+                  />
+                )}
+              </Field>
+              <Field
+                label="Registry password"
+                hint={cluster?.schemaRegistry.hasPassword ? 'Leave empty to keep the saved password.' : undefined}
+                error={errorFor('schemaRegistry.password')}
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    type="password"
+                    autoComplete="new-password"
+                    value={form.registryPassword}
+                    onChange={(e) => set('registryPassword', e.target.value)}
+                  />
+                )}
+              </Field>
+            </div>
+          )}
+          {form.registryUsername && form.registry.trim().toLowerCase().startsWith('http:') && (
+            <p className="border-l-2 border-ring pl-3 text-xs leading-relaxed">
+              With http, the password is sent unencrypted over the network.
+            </p>
+          )}
+        </div>
       </div>
 
       <div className="border-t p-4 pl-5">
@@ -277,7 +342,7 @@ function ClusterForm({ cluster, onClose }: { cluster?: Cluster; onClose: () => v
           {error && !field && <p className="border-l-2 border-destructive pl-3">{error.message}</p>}
           {test.data && (
             <div className="space-y-1 border-l-2 border-success pl-3">
-              <p>Connected. The cluster has {plural(test.data.brokers, 'broker')}.</p>
+              <p>Connected. The cluster has {plural(test.data.brokers, 'broker')}.{test.data.schemaRegistry && ' The Schema Registry works too.'}</p>
               {test.data.warnings.map((w) => (
                 <p key={w}>{w}</p>
               ))}

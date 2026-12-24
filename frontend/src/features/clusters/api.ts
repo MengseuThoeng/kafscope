@@ -16,9 +16,11 @@ export interface Cluster {
   managed: boolean
   tls: { enabled: boolean; skipVerify: boolean; caCert: string; clientCert: string; hasClientKey: boolean }
   sasl: { mechanism: Mechanism; username: string; hasPassword: boolean }
+  /** `url` is empty if the cluster has none. */
+  schemaRegistry: { url: string; username: string; hasPassword: boolean }
 }
 
-/** Leave out `clientKey` or `password` to keep the saved one. */
+/** Leave out `clientKey` or a `password` to keep the saved one. */
 export interface ClusterRequest {
   name: string
   bootstrapServers: string[]
@@ -26,12 +28,15 @@ export interface ClusterRequest {
   color: ClusterColor | ''
   tls: { enabled: boolean; skipVerify: boolean; caCert: string; clientCert: string; clientKey?: string }
   sasl: { mechanism: Mechanism; username: string; password?: string }
+  schemaRegistry: { url: string; username: string; password?: string }
 }
 
 export interface ClusterStatus {
   clusterId: string
   brokers: number
   warnings: string[]
+  /** True if the cluster has a Schema Registry and it answered. */
+  schemaRegistry: boolean
 }
 
 export const clustersQuery = queryOptions({

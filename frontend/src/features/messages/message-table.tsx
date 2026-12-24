@@ -15,7 +15,12 @@ interface TableProps {
 }
 
 export function MessageTable({ messages, selected, onSelect, highlightNew }: TableProps) {
+  const problem = messages.map((m) => m.value?.decoded?.problem ?? m.key?.decoded?.problem).find(Boolean)
   return (
+    <>
+    {problem && (
+      <p className="mb-3 border-l-2 border-ring pl-3 leading-relaxed">Some messages could not be decoded. {problem}</p>
+    )}
     <Table className="min-w-2xl table-fixed [&_td]:py-1.5">
       <thead>
         <tr>
@@ -68,5 +73,6 @@ export function MessageTable({ messages, selected, onSelect, highlightNew }: Tab
         ))}
       </tbody>
     </Table>
+    </>
   )
 }

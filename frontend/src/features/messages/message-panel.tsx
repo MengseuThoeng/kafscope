@@ -4,6 +4,7 @@ import { Dialog } from 'radix-ui'
 import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { Fact, Facts } from '@/components/facts'
 import { Button } from '@/components/ui/button'
+import { clustersQuery } from '@/features/clusters/api'
 import { formatBytes, formatTime } from '@/lib/format'
 import { messageQuery, type Message } from './api'
 import { DataView } from './data-view'
@@ -20,14 +21,18 @@ interface Props {
   onClose: () => void
 }
 
-const isCut = (m: Message) => [m.key, m.value, ...m.headers.map((h) => h.value)].some((d) => d?.truncated)
+const isCut = (m: Message) => [m.key, m.value, ...m.headers.map((h) => h.value)].some((d) => d?.truncated || d?.decoded?.truncated)
 
 /** Shows one message next to the list, which stays usable. */
 export function MessagePanel({ clusterId, topic, message, onPrevious, onNext, onCopy, onClose }: Props) {
   const cut = isCut(message)
   const full = useQuery({ ...messageQuery(clusterId, topic, message), enabled: cut })
   const m = (cut && full.data) || message
-  const incomplete = isCut(m)
+  // Only the original is copied, so a cut decoded text does not matter.
+  const incomplete = [m.key, m.value, ...m.headers.map((h) => h.value)].some((d) => d?.truncated)
+  const { data: clusters } = useQuery(clustersQuery)
+  // Without the list there is no reason to suggest one.
+  const hasRegistry = clusters?.find((c) => c.id === clusterId)?.schemaRegistry.url !== ''
 
   const panel = useRef<HTMLDivElement>(null)
   const id = `${message.partition}/${message.offset}`
@@ -109,16 +114,17 @@ export function MessagePanel({ clusterId, topic, message, onPrevious, onNext, on
                 {full.isError ? `Only the start is shown. ${full.error.message}` : 'Loading the full message'}
               </p>
             )}
-            {full.data?.value?.truncated && (
+            {(full.data?.value?.truncated || full.data?.value?.decoded?.truncated) && (
               <p className="text-muted-foreground">
-                Only the start is shown, because the value is {formatBytes(full.data.value.size)}.
+                Only the start is shown, because the value is very long ({formatBytes(full.data.value.size)}).
               </p>
             )}
-            <DataView label="Key" data={m.key} none="This message has no key." />
+            <DataView label="Key" data={m.key} none="This message has no key." hasRegistry={hasRegistry} />
             <DataView
               label="Value"
               data={m.value}
               none="No value. In a compacted topic this deletes the key."
+              hasRegistry={hasRegistry}
             />
             <section>
               <h3 className="mb-1.5 font-medium">Headers</h3>

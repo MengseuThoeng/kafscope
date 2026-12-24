@@ -146,3 +146,24 @@ test('saves a color, and shows it with the name', async () => {
   const trigger = await screen.findByRole('button', { name: 'Cluster: Prod, read-only' })
   await waitFor(() => expect(trigger.querySelector('[data-color=red]')).not.toBeNull())
 })
+
+test('saves a Schema Registry and keeps its password', async () => {
+  const user = userEvent.setup()
+  const registry = { url: 'https://sr', username: 'me', hasPassword: true }
+  const requests = startServer([cluster({ schemaRegistry: registry })], {
+    'POST /clusters/test': { body: { clusterId: 'k', brokers: 1, warnings: [], schemaRegistry: true } },
+  })
+  render(
+    <MemoryRouter initialEntries={['/clusters/c1/edit']}>
+      <App />
+    </MemoryRouter>,
+  )
+  const url = await screen.findByLabelText('Schema Registry')
+  await user.click(screen.getByRole('button', { name: 'Test connection' }))
+  await screen.findByText('Connected. The cluster has 1 broker. The Schema Registry works too.')
+  expect(requests.at(-1)!.body.schemaRegistry).toEqual({ url: 'https://sr', username: 'me' })
+  await user.clear(url)
+  expect(screen.queryByLabelText('Registry password')).toBeNull()
+  await user.type(url, 'http://other')
+  screen.getByText('With http, the password is sent unencrypted over the network.')
+})

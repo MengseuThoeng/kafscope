@@ -9,6 +9,18 @@ export interface Data {
   size: number
   /** True if this is only the start. */
   truncated: boolean
+  /** For data that starts with a schema ID, if the cluster has a Schema Registry. */
+  decoded?: Decoded
+}
+
+/** Has either `text` or a `problem` that says why not. */
+export interface Decoded {
+  schemaId: number
+  type?: 'avro' | 'protobuf' | 'json'
+  /** JSON, or only the text if the data is a single one. */
+  text?: string
+  truncated: boolean
+  problem?: string
 }
 
 export interface Message {
