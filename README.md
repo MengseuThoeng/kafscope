@@ -12,6 +12,7 @@ Kafscope — a UI for Apache Kafka. Open source, one small binary, and built to 
 - **Messages**: browse by time or offset, search the text or by field, export to JSON or CSV, read JSON with exact 64-bit numbers, and watch new messages arrive live.
 - **Schema Registry**: read, search and export Avro, Protobuf and JSON Schema messages as JSON.
 - **Dead letters**: see why messages failed, and send them back to their topic after a preview.
+- **Kafka Connect**: see connectors and their tasks, read why one failed, and restart, pause, resume or stop it.
 - **Consumer groups**: lag by partition, members, and resetting offsets with a preview of every change.
 - **Send messages** with a key, headers and a chosen partition, or copy an existing message into a new one.
 
@@ -52,12 +53,12 @@ You need Docker and this repository.
 docker compose up --build
 ```
 
-Open http://localhost:8080. This also starts a local Kafka with sample topics (`orders`, `payments`, `user-profiles`, `app-logs`, `shipments` in Avro, and `payments.DLT` with failed messages), a Schema Registry, and a consumer group with some lag, already connected to Kafscope as "Local".
+Open http://localhost:8080. This also starts a local Kafka with sample topics (`orders`, `payments`, `user-profiles`, `app-logs`, `shipments` in Avro, and `payments.DLT` with failed messages), a Schema Registry, Kafka Connect with a few connectors (one of them fails on purpose), and a consumer group with some lag, already connected to Kafscope as "Local".
 
-| Connecting from | Kafka address | Schema Registry |
-|---|---|---|
-| A container in this compose network | `kafka:9092` | `http://schema-registry:8081` |
-| Your computer | `localhost:29092` | `http://localhost:28081` |
+| Connecting from | Kafka address | Schema Registry | Kafka Connect |
+|---|---|---|---|
+| A container in this compose network | `kafka:9092` | `http://schema-registry:8081` | `http://connect:8083` |
+| Your computer | `localhost:29092` | `http://localhost:28081` | `http://localhost:28083` |
 
 Stop it with `docker compose down`. Add `-v` to also delete the Kafka data and your saved clusters.
 
@@ -100,6 +101,16 @@ Once the cause is fixed, select the messages and choose **Send back**:
 
 You can send back up to 1,000 messages at once.
 
+## Kafka Connect
+
+Add the address of a Kafka Connect worker to a cluster, and its connectors show up under **Connect**. A cluster can have several, and one that is down does not hide the others.
+
+- A failed connector or task shows the cause first, with the whole stack trace below it.
+- **Restart failed** restarts only what has failed, and tells you if it failed again. Resume, pause, stop and restart work too, and single tasks can be restarted.
+- Settings that look like secrets, such as passwords and keys, never leave the server. Kafscope goes by the name of the setting and finds passwords in addresses. A connector can still print a secret in its own error message, so use Kafka Connect's `${file:...}` references for them.
+- Connectors can't be created, edited or deleted here yet.
+- Kafka Connect uses the TLS settings of the cluster, and public certificates work too. Stopping needs Kafka 3.5 or newer.
+
 ## Connect your own clusters
 
 Choose **Add cluster** in the cluster menu, or define clusters with environment variables. Those can't be edited in the UI.
@@ -125,6 +136,9 @@ Each cluster takes these, after `KAFSCOPE_CLUSTERS_<number>_`:
 | `TLS_CA_FILE`, `TLS_CERT_FILE`, `TLS_KEY_FILE` | Paths to PEM files |
 | `SCHEMA_REGISTRY_URL` | Such as `http://schema-registry:8081` |
 | `SCHEMA_REGISTRY_USERNAME`, `SCHEMA_REGISTRY_PASSWORD` | Login for the registry, if it needs one |
+| `CONNECT_0_URL` | A Kafka Connect worker, such as `http://connect:8083`. Use `CONNECT_1_URL` for the next one, up to 19 |
+| `CONNECT_0_NAME` | Tells several apart. Left out, it is the host name |
+| `CONNECT_0_USERNAME`, `CONNECT_0_PASSWORD` | Login for this Kafka Connect, if it needs one |
 
 If Kafscope runs in Docker and Kafka runs on your computer, use `host.docker.internal` instead of `localhost`. The broker's `advertised.listeners` must also be an address the container can reach.
 

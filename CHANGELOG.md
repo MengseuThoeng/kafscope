@@ -4,8 +4,9 @@ Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor v
 
 ## Unreleased
 
+- **Kafka Connect**: see connectors and their tasks, read why one failed, and restart, pause, resume or stop it. A cluster can have several addresses, set in the cluster form or with `KAFSCOPE_CLUSTERS_<n>_CONNECT_<m>_URL`. Settings that look like secrets are hidden.
 - **Dead letters**: messages that an application gave up on show why they failed and where they came from. Select them to send them back to their topic, or to another one, after a preview. This works with the headers of Spring, Kafka Connect, Kafka Streams and Quarkus.
-- The sample setup has a topic with failed messages, `payments.DLT`.
+- The sample setup has a topic with failed messages, `payments.DLT`, and Kafka Connect with sample connectors.
 
 ## 0.3.0 - 2026-12-24
 

@@ -18,7 +18,8 @@ Inside those limits:
   - The API refuses requests sent from other websites.
   - It answers only to `localhost`, IP addresses and the allowed host names, which blocks DNS rebinding.
 - **Saved passwords and private keys are encrypted** with a key in the data folder, or in `KAFSCOPE_SECRET_KEY`. They are never sent back to the browser or written to logs.
-- **A saved password is only reused** if the cluster's servers and security settings did not change. So an edited cluster can't send it somewhere else. The password of a Schema Registry follows the same rule, and is never sent along with a redirect.
+- **A saved password is only reused** if the cluster's servers and security settings did not change. So an edited cluster can't send it somewhere else. The passwords of a Schema Registry and of Kafka Connect follow the same rule, and are never sent along with a redirect.
+- **Secrets in connector settings are hidden** by the server. It goes by the name of the setting, and finds passwords in addresses, so a secret under an unusual name can still show.
 - **Reading has limits.**
   - Every scan of a topic has a fixed limit.
   - Live views are limited in number and speed.

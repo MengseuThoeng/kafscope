@@ -32,6 +32,9 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - `internal/schema` turns Avro, Protobuf and JSON Schema data into JSON. Schemas and data come from strangers: it recovers from panics, imports never reach the disk, and tests cover deep nesting and huge lists.
 - `internal/kafka/registry.go` reads schemas and caches them for good. It asks for at most 50 new ones per request, and remembers a failure for 15 seconds. `decoder.message` is the one place that decodes, filters and copies a record.
 - `Data.Bytes` is always the original and `Data.Decoded` the readable form. Search and export use the decoded form, copying uses the original.
+- Kafka Connect (`internal/kafka/connect.go`) is its REST API. A cluster has a list of addresses, told apart by name, and `service.Connect` reads them side by side: one that fails becomes a problem in the list. `internal/kafka/http.go` has the HTTP client and error text it shares with the registry.
+- Connector settings hold secrets that Connect does not mark. `isSecret` and `maskText` hide them before they leave the `kafka` package, also in stack traces and errors.
+- A restarted task counts as running for a moment before it fails again, so `service.Connect` waits a second before it reads the state.
 - Live tail (`internal/kafka/tail.go`) reads each leader in its own loop on its own connections, and streams over SSE whose event IDs resume it. At most 20 are open, and a browser gets at most 2,000 messages a second.
 - Never cancel a fetch that Kafka is holding open: the client then closes the connection, and other requests on it fail. `fetchOnce` lets sent requests finish.
 - Consumer groups (`internal/kafka/groups.go`) get their lag from `kadm.Lag`, which covers both the classic and the newer consumer protocol. `service.Groups` caches the list per cluster for 5 seconds and clears it after every change.
@@ -66,7 +69,7 @@ scripts/smoke-test.sh <image>      # checks that an image becomes healthy
 
 CI (`.github/workflows/ci.yml`) runs all checks, with `-race` and govulncheck, and smoke-tests the image. Pushing a tag `v*` runs `release.yml`: binaries on GitHub Releases with the notes from `CHANGELOG.md`, and the image on `ghcr.io/mengseuthoeng/kafscope`. Add a changelog section before tagging.
 
-Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from the host. The Schema Registry is at `schema-registry:8081` and `localhost:28081`.
+Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from the host. The Schema Registry is at `schema-registry:8081` and `localhost:28081`, Kafka Connect at `connect:8083` and `localhost:28083`.
 
 ## Conventions
 
@@ -103,5 +106,6 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] 12 Schema Registry: read Avro, Protobuf and JSON Schema
 - [x] Release 0.3
 - [x] 13 Dead letters: show why messages failed, send them back
+- [x] 14 Kafka Connect: connectors, why they fail, restart and pause
 
-Later: Kafka Connect (0.4). Also keep the design open for: login + RBAC + audit log, ACLs, lag history and alerting.
+Later: release 0.4. Also keep the design open for: login + RBAC + audit log, ACLs, lag history and alerting.
