@@ -18,11 +18,18 @@ type Cluster struct {
 	BootstrapServers []string
 	// ReadOnly rejects every change to the cluster.
 	ReadOnly bool
-	TLS      TLS
-	SASL     SASL
+	// Color marks the cluster in the UI, such as red for production. It may be empty.
+	Color Color
+	TLS   TLS
+	SASL  SASL
 	// Managed clusters come from environment variables and can't be edited in the UI.
 	Managed bool
 }
+
+type Color string
+
+// colors are the names that the UI has a colour for, in light and dark.
+var colors = []Color{"red", "orange", "green", "blue", "purple"}
 
 type TLS struct {
 	Enabled bool
@@ -63,6 +70,7 @@ func invalid(field, message string) error { return &FieldError{field, message} }
 // unused secrets are never stored.
 func (c *Cluster) Normalize() {
 	c.Name = strings.TrimSpace(c.Name)
+	c.Color = Color(strings.ToLower(strings.TrimSpace(string(c.Color))))
 	var servers []string
 	for _, s := range c.BootstrapServers {
 		if s = strings.TrimSpace(s); s != "" && !slices.Contains(servers, s) {
@@ -128,6 +136,9 @@ func (c *Cluster) Validate() error {
 	}
 	if utf8.RuneCountInString(c.Name) > 60 {
 		return invalid("name", "Use a name of 60 characters or fewer.")
+	}
+	if c.Color != "" && !slices.Contains(colors, c.Color) {
+		return invalid("color", "Choose red, orange, green, blue or purple as the color.")
 	}
 	return c.ValidateConnection()
 }

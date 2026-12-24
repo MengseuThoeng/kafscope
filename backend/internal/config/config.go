@@ -127,6 +127,7 @@ func loadCluster(get func(string) string) (cluster.Cluster, error) {
 		Name:             name,
 		BootstrapServers: strings.Split(get("BOOTSTRAP_SERVERS"), ","),
 		ReadOnly:         flag("READ_ONLY"),
+		Color:            cluster.Color(get("COLOR")),
 		TLS: cluster.TLS{
 			Enabled:    flag("TLS_ENABLED"),
 			SkipVerify: flag("TLS_SKIP_VERIFY"),

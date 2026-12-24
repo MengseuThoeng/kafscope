@@ -12,13 +12,14 @@ import (
 
 // clusterResponse never holds secrets, only whether they are set.
 type clusterResponse struct {
-	ID               string       `json:"id"`
-	Name             string       `json:"name"`
-	BootstrapServers []string     `json:"bootstrapServers"`
-	ReadOnly         bool         `json:"readOnly"`
-	Managed          bool         `json:"managed"`
-	TLS              tlsResponse  `json:"tls"`
-	SASL             saslResponse `json:"sasl"`
+	ID               string        `json:"id"`
+	Name             string        `json:"name"`
+	BootstrapServers []string      `json:"bootstrapServers"`
+	ReadOnly         bool          `json:"readOnly"`
+	Color            cluster.Color `json:"color"`
+	Managed          bool          `json:"managed"`
+	TLS              tlsResponse   `json:"tls"`
+	SASL             saslResponse  `json:"sasl"`
 }
 
 type tlsResponse struct {
@@ -37,7 +38,7 @@ type saslResponse struct {
 
 func toResponse(c cluster.Cluster) clusterResponse {
 	return clusterResponse{
-		ID: c.ID, Name: c.Name, BootstrapServers: c.BootstrapServers, ReadOnly: c.ReadOnly, Managed: c.Managed,
+		ID: c.ID, Name: c.Name, BootstrapServers: c.BootstrapServers, ReadOnly: c.ReadOnly, Color: c.Color, Managed: c.Managed,
 		TLS: tlsResponse{
 			Enabled: c.TLS.Enabled, SkipVerify: c.TLS.SkipVerify, CACert: c.TLS.CACert,
 			ClientCert: c.TLS.ClientCert, HasClientKey: c.TLS.ClientKey != "",
@@ -48,9 +49,10 @@ func toResponse(c cluster.Cluster) clusterResponse {
 
 // clusterRequest leaves out clientKey or password to keep the saved one.
 type clusterRequest struct {
-	Name             string   `json:"name"`
-	BootstrapServers []string `json:"bootstrapServers"`
-	ReadOnly         bool     `json:"readOnly"`
+	Name             string        `json:"name"`
+	BootstrapServers []string      `json:"bootstrapServers"`
+	ReadOnly         bool          `json:"readOnly"`
+	Color            cluster.Color `json:"color"`
 	TLS              struct {
 		Enabled    bool    `json:"enabled"`
 		SkipVerify bool    `json:"skipVerify"`
@@ -68,7 +70,7 @@ type clusterRequest struct {
 func (r clusterRequest) input() service.ClusterInput {
 	return service.ClusterInput{
 		Cluster: cluster.Cluster{
-			Name: r.Name, BootstrapServers: r.BootstrapServers, ReadOnly: r.ReadOnly,
+			Name: r.Name, BootstrapServers: r.BootstrapServers, ReadOnly: r.ReadOnly, Color: r.Color,
 			TLS: cluster.TLS{
 				Enabled: r.TLS.Enabled, SkipVerify: r.TLS.SkipVerify,
 				CACert: r.TLS.CACert, ClientCert: r.TLS.ClientCert,

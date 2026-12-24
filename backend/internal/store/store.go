@@ -46,6 +46,7 @@ type Store struct {
 type settings struct {
 	BootstrapServers []string `json:"bootstrapServers"`
 	ReadOnly         bool     `json:"readOnly"`
+	Color            string   `json:"color,omitempty"`
 	TLSEnabled       bool     `json:"tlsEnabled"`
 	TLSSkipVerify    bool     `json:"tlsSkipVerify"`
 	CACert           string   `json:"caCert,omitempty"`
@@ -168,6 +169,7 @@ func (s *Store) scan(row interface{ Scan(...any) error }) (cluster.Cluster, erro
 
 	c.BootstrapServers = plain.BootstrapServers
 	c.ReadOnly = plain.ReadOnly
+	c.Color = cluster.Color(plain.Color)
 	c.TLS = cluster.TLS{
 		Enabled: plain.TLSEnabled, SkipVerify: plain.TLSSkipVerify,
 		CACert: plain.CACert, ClientCert: plain.ClientCert, ClientKey: private.ClientKey,
@@ -180,7 +182,7 @@ func (s *Store) scan(row interface{ Scan(...any) error }) (cluster.Cluster, erro
 
 func (s *Store) encode(c cluster.Cluster) (string, []byte, error) {
 	plain, err := json.Marshal(settings{
-		BootstrapServers: c.BootstrapServers, ReadOnly: c.ReadOnly,
+		BootstrapServers: c.BootstrapServers, ReadOnly: c.ReadOnly, Color: string(c.Color),
 		TLSEnabled: c.TLS.Enabled, TLSSkipVerify: c.TLS.SkipVerify, CACert: c.TLS.CACert, ClientCert: c.TLS.ClientCert,
 		SASLMechanism: string(c.SASL.Mechanism), SASLUsername: c.SASL.Username,
 	})
