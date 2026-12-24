@@ -77,7 +77,7 @@ export function CommandPalette({ open, onOpenChange }: Props) {
               <Command.Empty className="px-2.5 py-6 text-center text-muted-foreground">
                 Nothing matches that search.
               </Command.Empty>
-              {navItems.map(({ page, label, icon: Icon, key }) => (
+              {navItems(current).map(({ page, label, icon: Icon, key }) => (
                 <Command.Item
                   key={page}
                   className={itemClass}

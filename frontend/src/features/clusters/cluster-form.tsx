@@ -16,6 +16,7 @@ import {
   type Mechanism,
 } from './api'
 import { clusterColors, ClusterMark } from './cluster-label'
+import { ConnectFields, type ConnectRow } from './connect-fields'
 import { clusterPath } from './current-cluster'
 
 interface FormState {
@@ -34,6 +35,7 @@ interface FormState {
   registry: string
   registryUsername: string
   registryPassword: string
+  connect: ConnectRow[]
 }
 
 const initialState = (c?: Cluster): FormState => ({
@@ -52,6 +54,7 @@ const initialState = (c?: Cluster): FormState => ({
   registry: c?.schemaRegistry.url ?? '',
   registryUsername: c?.schemaRegistry.username ?? '',
   registryPassword: '',
+  connect: (c?.connect ?? []).map(({ hasPassword, ...k }, key) => ({ ...k, key, password: '', savedFor: hasPassword ? k.url : '' })),
 })
 
 /** An empty secret means "keep it" when one is saved. */
@@ -79,6 +82,8 @@ const toRequest = (f: FormState, saved?: Cluster): ClusterRequest => ({
     username: f.registryUsername,
     password: secret(f.registryPassword, saved?.schemaRegistry.hasPassword),
   },
+  // The server checks whether a saved password still fits the address.
+  connect: f.connect.map(({ name, url, username, password }) => ({ name, url, username, password: password || undefined })),
 })
 
 /** The dialog at /clusters/new and /clusters/:clusterId/edit. */
@@ -334,6 +339,8 @@ function ClusterForm({ cluster, onClose }: { cluster?: Cluster; onClose: () => v
             </p>
           )}
         </div>
+
+        <ConnectFields rows={form.connect} onChange={(rows) => set('connect', rows)} errorFor={errorFor} />
       </div>
 
       <div className="border-t p-4 pl-5">
@@ -342,7 +349,7 @@ function ClusterForm({ cluster, onClose }: { cluster?: Cluster; onClose: () => v
           {error && !field && <p className="border-l-2 border-destructive pl-3">{error.message}</p>}
           {test.data && (
             <div className="space-y-1 border-l-2 border-success pl-3">
-              <p>Connected. The cluster has {plural(test.data.brokers, 'broker')}.{test.data.schemaRegistry && ' The Schema Registry works too.'}</p>
+              <p>Connected. The cluster has {plural(test.data.brokers, 'broker')}.{test.data.schemaRegistry && ' The Schema Registry works too.'}{test.data.connect && ' Kafka Connect works too.'}</p>
               {test.data.warnings.map((w) => (
                 <p key={w}>{w}</p>
               ))}

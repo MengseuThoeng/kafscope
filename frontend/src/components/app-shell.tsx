@@ -23,7 +23,7 @@ export function AppShell() {
 
   useShortcuts({
     onSearch: () => setSearchOpen(true),
-    goTo: Object.fromEntries(navItems.map(({ key, page }) => [key, () => void navigate(pathTo(page))])),
+    goTo: Object.fromEntries(navItems(cluster).map(({ key, page }) => [key, () => void navigate(pathTo(page))])),
   })
 
   return (
@@ -64,14 +64,14 @@ export function AppShell() {
           </Button>
         </div>
 
-        <nav aria-label="Main" className="flex gap-0.5 md:flex-col">
-          {navItems.map(({ page, label, icon: Icon }) => (
+        <nav aria-label="Main" className="flex gap-0.5 max-md:overflow-x-auto md:flex-col">
+          {navItems(cluster).map(({ page, label, icon: Icon }) => (
             <NavLink
               key={page}
               to={pathTo(page)}
               className={({ isActive }) =>
                 cn(
-                  'relative flex h-8 flex-1 items-center justify-center gap-2.5 rounded-md px-2.5 font-medium transition-colors md:flex-none md:justify-start',
+                  'relative flex h-8 flex-1 items-center justify-center gap-2.5 rounded-md px-2.5 font-medium transition-colors max-sm:px-1 max-sm:text-[13px] md:flex-none md:justify-start',
                   isActive && cluster
                     ? 'bg-accent text-accent-foreground before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:bg-ring'
                     : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',

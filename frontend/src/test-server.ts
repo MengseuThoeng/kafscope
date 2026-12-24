@@ -1,6 +1,7 @@
 import { vi } from 'vitest'
 import type { Broker, Config, Overview } from '@/features/brokers/api'
 import type { Cluster } from '@/features/clusters/api'
+import type { Connector, ConnectorDetails, ConnectorPage } from '@/features/connect/api'
 import type { Group, GroupDetails, GroupPage } from '@/features/consumers/api'
 import type { Message, MessagePage } from '@/features/messages/api'
 import type { Topic, TopicDetails, TopicPage } from '@/features/topics/api'
@@ -15,6 +16,7 @@ export const cluster = (over: Partial<Cluster> = {}): Cluster => ({
   tls: { enabled: false, skipVerify: false, caCert: '', clientCert: '', hasClientKey: false },
   sasl: { mechanism: '', username: '', hasPassword: false },
   schemaRegistry: { url: '', username: '', hasPassword: false },
+  connect: [],
   ...over,
 })
 
@@ -132,6 +134,40 @@ export const groupDetails = (over: Partial<GroupDetails> = {}): GroupDetails => 
   ...over,
 })
 
+export const connector = (over: Partial<Connector> = {}): Connector => ({
+  connect: 'main',
+  name: 'orders-sink',
+  type: 'sink',
+  class: 'io.example.JdbcSinkConnector',
+  state: 'RUNNING',
+  failed: false,
+  worker: 'connect:8083',
+  tasks: [{ id: 0, state: 'RUNNING', worker: 'connect:8083' }],
+  ...over,
+})
+
+export const connectorPage = (connectors: Connector[], over: Partial<ConnectorPage> = {}): ConnectorPage => ({
+  connectors,
+  total: connectors.length,
+  failed: connectors.filter((c) => c.failed).length,
+  page: 1,
+  pageSize: 50,
+  problems: [],
+  ...over,
+})
+
+export const connectorDetails = (over: Partial<ConnectorDetails> = {}): ConnectorDetails => ({
+  ...connector(),
+  trace: '',
+  config: [
+    { name: 'connection.password', value: '', hidden: true },
+    { name: 'topics', value: 'orders', hidden: false },
+  ],
+  topics: ['orders'],
+  group: 'connect-orders-sink',
+  ...over,
+})
+
 type Reply = { status?: number; body?: unknown }
 
 /** Replaces fetch with a small Kafscope server. `replies` overrides routes such as `GET /clusters/c1/status`. */
@@ -150,7 +186,7 @@ export function startServer(clusters: Cluster[], replies: Record<string, Reply> 
       if (route === 'GET /health') return Response.json({ status: 'ok', version: 'v1' })
       if (route === 'GET /clusters') return Response.json(clusters)
       if (route.endsWith('/status') || route === 'POST /clusters/test') {
-        return Response.json({ clusterId: 'k', brokers: 1, warnings: [], schemaRegistry: false })
+        return Response.json({ clusterId: 'k', brokers: 1, warnings: [], schemaRegistry: false, connect: false })
       }
       if (route.endsWith('/overview')) return Response.json(overview())
       if (route.endsWith('/brokers')) return Response.json([broker({ controller: true })])

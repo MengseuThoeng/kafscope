@@ -18,6 +18,8 @@ export interface Cluster {
   sasl: { mechanism: Mechanism; username: string; hasPassword: boolean }
   /** `url` is empty if the cluster has none. */
   schemaRegistry: { url: string; username: string; hasPassword: boolean }
+  /** The Kafka Connect clusters that work with this one. */
+  connect: { name: string; url: string; username: string; hasPassword: boolean }[]
 }
 
 /** Leave out `clientKey` or a `password` to keep the saved one. */
@@ -29,6 +31,7 @@ export interface ClusterRequest {
   tls: { enabled: boolean; skipVerify: boolean; caCert: string; clientCert: string; clientKey?: string }
   sasl: { mechanism: Mechanism; username: string; password?: string }
   schemaRegistry: { url: string; username: string; password?: string }
+  connect: { name: string; url: string; username: string; password?: string }[]
 }
 
 export interface ClusterStatus {
@@ -37,6 +40,8 @@ export interface ClusterStatus {
   warnings: string[]
   /** True if the cluster has a Schema Registry and it answered. */
   schemaRegistry: boolean
+  /** True if the cluster has Kafka Connect and all of it answered. */
+  connect: boolean
 }
 
 export const clustersQuery = queryOptions({
