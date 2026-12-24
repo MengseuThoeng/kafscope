@@ -107,5 +107,6 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] Release 0.3
 - [x] 13 Dead letters: show why messages failed, send them back
 - [x] 14 Kafka Connect: connectors, why they fail, restart and pause
+- [x] Release 0.4
 
-Later: release 0.4. Also keep the design open for: login + RBAC + audit log, ACLs, lag history and alerting.
+Later, keep the design open for: login + RBAC + audit log, ACLs, lag history and alerting.
