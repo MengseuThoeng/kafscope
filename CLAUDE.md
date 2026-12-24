@@ -71,6 +71,8 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - Use the colour tokens in `src/index.css`, never raw colours in components. Check dark and light.
 - Monospace is for Kafka data (topic names, keys, offsets, payloads), not for UI labels.
 - UI copy: sentence case, plain verbs, and errors that say how to fix the problem.
+- Show a cluster's color with `ClusterMark`, always next to its name. Dialogs that change a cluster name it with `CurrentCluster`, and `ReadOnlyBadge` marks read-only ones (`src/features/clusters/cluster-label.tsx`).
+- A copied message must stay exact: `Part` in `send-message.tsx` keeps binary, null and empty apart, and a cut-off message can't be copied.
 - Every list page has search focused by `/`.
 - Small commits with clear messages. Build one phase at a time, then tell the user how to run and test it.
 
@@ -85,5 +87,8 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] 6 Consumer groups
 - [x] 7 Produce message
 - [x] 8 Release: docs, CI, published image
+- [x] 9 Copy a message into a new one, cluster colors, read-only badge
+- [ ] 10 Search by field, export to JSON and CSV
+- [ ] 11 Add partitions, then release 0.2
 
-Later, keep the design open for: Schema Registry, Kafka Connect, ACLs, login + RBAC + audit log, metrics and alerting.
+Later, in this order: Schema Registry (0.3), a dead letter queue tool, Kafka Connect (0.4). Also keep the design open for: login + RBAC + audit log, ACLs, lag history and alerting.

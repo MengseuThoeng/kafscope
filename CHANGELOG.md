@@ -2,6 +2,12 @@
 
 Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
 
+## Unreleased
+
+- **Copy to new message** in the message panel opens the send form filled with that message. Binary keys and headers, null and empty values stay as they are.
+- Clusters can have a color, such as red for production. It marks every page, and the dialogs that send, purge, delete or reset name the cluster. Set it in the cluster form or with `KAFSCOPE_CLUSTERS_<n>_COLOR`.
+- Read-only clusters show a clear badge next to the page title.
+
 ## 0.1.1 - 2026-12-24
 
 - Searching topics and consumer groups no longer drops letters when you type fast.

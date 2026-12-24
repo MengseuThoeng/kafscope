@@ -6,12 +6,12 @@ Kafscope — a UI for Apache Kafka. Open source, one small binary, and built to 
 
 ## What it does
 
-- **Clusters**: connect with SASL and TLS, test a connection step by step with errors that say what to fix, and mark clusters read-only.
+- **Clusters**: connect with SASL and TLS, test a connection step by step with errors that say what to fix, mark clusters read-only, and give production its own color.
 - **Brokers**: health, the controller, disk use, and partitions that are offline or out of sync.
 - **Topics**: search, create, change settings, purge and delete.
 - **Messages**: browse by time or offset with search, read JSON with exact 64-bit numbers, and watch new messages arrive live.
 - **Consumer groups**: lag by partition, members, and resetting offsets with a preview of every change.
-- **Send messages** with a key, headers and a chosen partition.
+- **Send messages** with a key, headers and a chosen partition, or copy an existing message into a new one.
 
 Everything is keyboard friendly: `/` searches, `g` then a letter changes page.
 
@@ -68,6 +68,7 @@ environment:
   KAFSCOPE_CLUSTERS_0_NAME: Production
   KAFSCOPE_CLUSTERS_0_BOOTSTRAP_SERVERS: kafka-1:9092,kafka-2:9092
   KAFSCOPE_CLUSTERS_0_READ_ONLY: "true"
+  KAFSCOPE_CLUSTERS_0_COLOR: red
 ```
 
 Each cluster takes these, after `KAFSCOPE_CLUSTERS_<number>_`:
@@ -76,6 +77,7 @@ Each cluster takes these, after `KAFSCOPE_CLUSTERS_<number>_`:
 |---|---|
 | `NAME`, `BOOTSTRAP_SERVERS` | Required |
 | `READ_ONLY` | `true` refuses every change |
+| `COLOR` | `red`, `orange`, `green`, `blue` or `purple`, to tell clusters apart |
 | `SASL_MECHANISM` | `PLAIN`, `SCRAM-SHA-256` or `SCRAM-SHA-512` |
 | `SASL_USERNAME`, `SASL_PASSWORD` | Login |
 | `TLS_ENABLED`, `TLS_SKIP_VERIFY` | `true` or `false` |
