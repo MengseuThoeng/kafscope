@@ -2,7 +2,7 @@
 
 Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
 
-## 0.1.0 - 2026-12-23
+## 0.1.0 - 2026-12-24
 
 The first release.
 
