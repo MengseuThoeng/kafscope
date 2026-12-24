@@ -10,6 +10,7 @@ Kafscope — a UI for Apache Kafka. Open source, one small binary, and built to 
 - **Brokers**: health, the controller, disk use, and partitions that are offline or out of sync.
 - **Topics**: search, create, change settings, add partitions, purge and delete.
 - **Messages**: browse by time or offset, search the text or by field, export to JSON or CSV, read JSON with exact 64-bit numbers, and watch new messages arrive live.
+- **Schema Registry**: read, search and export Avro, Protobuf and JSON Schema messages as JSON.
 - **Consumer groups**: lag by partition, members, and resetting offsets with a preview of every change.
 - **Send messages** with a key, headers and a chosen partition, or copy an existing message into a new one.
 
@@ -50,12 +51,12 @@ You need Docker and this repository.
 docker compose up --build
 ```
 
-Open http://localhost:8080. This also starts a local Kafka with sample topics (`orders`, `payments`, `user-profiles`, `app-logs`) and a consumer group with some lag, already connected to Kafscope as "Local".
+Open http://localhost:8080. This also starts a local Kafka with sample topics (`orders`, `payments`, `user-profiles`, `app-logs`, and `shipments` in Avro), a Schema Registry, and a consumer group with some lag, already connected to Kafscope as "Local".
 
-| Connecting from | Kafka address |
-|---|---|
-| A container in this compose network | `kafka:9092` |
-| Your computer | `localhost:29092` |
+| Connecting from | Kafka address | Schema Registry |
+|---|---|---|
+| A container in this compose network | `kafka:9092` | `http://schema-registry:8081` |
+| Your computer | `localhost:29092` | `http://localhost:28081` |
 
 Stop it with `docker compose down`. Add `-v` to also delete the Kafka data and your saved clusters.
 
@@ -75,6 +76,15 @@ In the **Where** box of a topic's messages, write conditions and join them with 
 | `"order.id" = 3`, `value.key = a` | the field has a dot in its name, or is called `key`, `value` or `headers` |
 
 You can compare with `=`, `!=`, `>`, `>=`, `<`, `<=` and `contains`. Only messages that have the field are found, also with `!=`.
+
+## Avro, Protobuf and JSON Schema
+
+Add the address of a Schema Registry to a cluster, and messages written with a schema show up as JSON. It works with registries that have Confluent's API, such as Confluent, Karapace and Apicurio (with `/apis/ccompat/v7` in the address).
+
+- Search, conditions on fields, live messages and exports all use the readable form. Protobuf fields have the names from the `.proto` file.
+- **Show original** in the message panel shows the bytes as they were sent, and copying a message keeps them exactly.
+- Kafscope only reads schemas. It can't send new messages in Avro or Protobuf yet.
+- The registry uses the TLS settings of the cluster, and public certificates work too.
 
 ## Connect your own clusters
 
@@ -99,6 +109,8 @@ Each cluster takes these, after `KAFSCOPE_CLUSTERS_<number>_`:
 | `SASL_USERNAME`, `SASL_PASSWORD` | Login |
 | `TLS_ENABLED`, `TLS_SKIP_VERIFY` | `true` or `false` |
 | `TLS_CA_FILE`, `TLS_CERT_FILE`, `TLS_KEY_FILE` | Paths to PEM files |
+| `SCHEMA_REGISTRY_URL` | Such as `http://schema-registry:8081` |
+| `SCHEMA_REGISTRY_USERNAME`, `SCHEMA_REGISTRY_PASSWORD` | Login for the registry, if it needs one |
 
 If Kafscope runs in Docker and Kafka runs on your computer, use `host.docker.internal` instead of `localhost`. The broker's `advertised.listeners` must also be an address the container can reach.
 

@@ -10,6 +10,7 @@ Always write the name as "Kafscope" or "Kafscope — a UI for Apache Kafka". Nev
 - Frontend: React, TypeScript, Vite, Tailwind CSS 4, shadcn/ui conventions, TanStack Query
 - Ships as one static binary with the React build embedded
 - Local Kafka runs in KRaft mode through Docker Compose
+- Schemas: `twmb/avro`, `protocompile` + `dynamicpb`, and `franz-go/pkg/sr` for the registry
 
 Some libraries only arrive with the phase that needs them. Check `backend/go.mod` for what is in use.
 
@@ -28,6 +29,9 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - Browsing (`internal/kafka/messages.go`) sends plain fetch requests, not a consumer: those say how far they read, so gaps from compaction or transactions can't hang it. It merges all partitions by time and involves no consumer group.
 - Search and field conditions (`internal/kafka/filter.go`) are one `matcher`, shared by Browse, live tail and export. Its parse errors are shown to the user as they are.
 - An export (`internal/api/export.go`) is one Browse with `Full` set: up to 10,000 whole messages and 100 MB, at most 2 at a time. The `Kafscope-` response headers say why it stopped.
+- `internal/schema` turns Avro, Protobuf and JSON Schema data into JSON. Schemas and data come from strangers: it recovers from panics, imports never reach the disk, and tests cover deep nesting and huge lists.
+- `internal/kafka/registry.go` reads schemas and caches them for good. It asks for at most 50 new ones per request, and remembers a failure for 15 seconds. `decoder.message` is the one place that decodes, filters and copies a record.
+- `Data.Bytes` is always the original and `Data.Decoded` the readable form. Search and export use the decoded form, copying uses the original.
 - Live tail (`internal/kafka/tail.go`) reads each leader in its own loop on its own connections, and streams over SSE whose event IDs resume it. At most 20 are open, and a browser gets at most 2,000 messages a second.
 - Never cancel a fetch that Kafka is holding open: the client then closes the connection, and other requests on it fail. `fetchOnce` lets sent requests finish.
 - Consumer groups (`internal/kafka/groups.go`) get their lag from `kadm.Lag`, which covers both the classic and the newer consumer protocol. `service.Groups` caches the list per cluster for 5 seconds and clears it after every change.
@@ -60,7 +64,7 @@ scripts/smoke-test.sh <image>      # checks that an image becomes healthy
 
 CI (`.github/workflows/ci.yml`) runs all checks, with `-race` and govulncheck, and smoke-tests the image. Pushing a tag `v*` runs `release.yml`: binaries on GitHub Releases with the notes from `CHANGELOG.md`, and the image on `ghcr.io/mengseuthoeng/kafscope`. Add a changelog section before tagging.
 
-Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from the host.
+Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from the host. The Schema Registry is at `schema-registry:8081` and `localhost:28081`.
 
 ## Conventions
 
@@ -94,5 +98,7 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] 10 Search by field, export to JSON and CSV
 - [x] 11 Add partitions
 - [x] Release 0.2
+- [x] 12 Schema Registry: read Avro, Protobuf and JSON Schema
+- [ ] Release 0.3
 
-Later, in this order: Schema Registry (0.3), a dead letter queue tool, Kafka Connect (0.4). Also keep the design open for: login + RBAC + audit log, ACLs, lag history and alerting.
+Later, in this order: a dead letter queue tool, Kafka Connect (0.4). Also keep the design open for: login + RBAC + audit log, ACLs, lag history and alerting.
