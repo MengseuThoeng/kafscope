@@ -37,6 +37,8 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - Consumer groups (`internal/kafka/groups.go`) get their lag from `kadm.Lag`, which covers both the classic and the newer consumer protocol. `service.Groups` caches the list per cluster for 5 seconds and clears it after every change.
 - Kafka only changes the offsets of a group without members. A reset is previewed first (`/reset/preview`), every new offset lies between the first and next offset of its partition, and the server checks the typed group name.
 - Sending (`internal/kafka/produce.go`) uses one producer per cluster, started on first use and closed with its client. Keys pick the partition as Kafka's Java producer does, acks are from all in-sync replicas, and it never creates topics or writes to internal ones.
+- Dead letters: `internal/kafka/failure.go` knows the failure headers of each framework, and sets `Message.Failure`. `ReadAt` reads the selected messages by position (at most 1,000 and 50 MB), so their bytes never pass through the browser. `planResend` in `internal/service/resend.go` is shared by the preview and the sending.
+- Kafka refuses a whole batch for one bad message, so `ProduceAll` sends refused ones again alone.
 - `learnPartitions` refreshes the producer when a topic got more partitions. Without it, keys would go to the wrong partition for minutes.
 - Brokers confirm changes before they apply them. Wait with `await` in `internal/service/topics.go`, so the next page load shows the change.
 - All API paths start with `/api/v1`. Errors are always `{"error":{"code","message"}}`, with a message a user can act on.
@@ -100,5 +102,6 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] Release 0.2
 - [x] 12 Schema Registry: read Avro, Protobuf and JSON Schema
 - [x] Release 0.3
+- [x] 13 Dead letters: show why messages failed, send them back
 
-Later, in this order: a dead letter queue tool, Kafka Connect (0.4). Also keep the design open for: login + RBAC + audit log, ACLs, lag history and alerting.
+Later: Kafka Connect (0.4). Also keep the design open for: login + RBAC + audit log, ACLs, lag history and alerting.

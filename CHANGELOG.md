@@ -2,6 +2,11 @@
 
 Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
 
+## Unreleased
+
+- **Dead letters**: messages that an application gave up on show why they failed and where they came from. Select them to send them back to their topic, or to another one, after a preview. This works with the headers of Spring, Kafka Connect, Kafka Streams and Quarkus.
+- The sample setup has a topic with failed messages, `payments.DLT`.
+
 ## 0.3.0 - 2026-12-24
 
 - **Schema Registry**: a cluster can have one, set in the cluster form or with `KAFSCOPE_CLUSTERS_<n>_SCHEMA_REGISTRY_URL`. Avro, Protobuf and JSON Schema messages then show up as JSON, also in search, live messages and exports. The original bytes stay available.

@@ -11,6 +11,7 @@ Kafscope — a UI for Apache Kafka. Open source, one small binary, and built to 
 - **Topics**: search, create, change settings, add partitions, purge and delete.
 - **Messages**: browse by time or offset, search the text or by field, export to JSON or CSV, read JSON with exact 64-bit numbers, and watch new messages arrive live.
 - **Schema Registry**: read, search and export Avro, Protobuf and JSON Schema messages as JSON.
+- **Dead letters**: see why messages failed, and send them back to their topic after a preview.
 - **Consumer groups**: lag by partition, members, and resetting offsets with a preview of every change.
 - **Send messages** with a key, headers and a chosen partition, or copy an existing message into a new one.
 
@@ -51,7 +52,7 @@ You need Docker and this repository.
 docker compose up --build
 ```
 
-Open http://localhost:8080. This also starts a local Kafka with sample topics (`orders`, `payments`, `user-profiles`, `app-logs`, and `shipments` in Avro), a Schema Registry, and a consumer group with some lag, already connected to Kafscope as "Local".
+Open http://localhost:8080. This also starts a local Kafka with sample topics (`orders`, `payments`, `user-profiles`, `app-logs`, `shipments` in Avro, and `payments.DLT` with failed messages), a Schema Registry, and a consumer group with some lag, already connected to Kafscope as "Local".
 
 | Connecting from | Kafka address | Schema Registry |
 |---|---|---|
@@ -85,6 +86,19 @@ Add the address of a Schema Registry to a cluster, and messages written with a s
 - **Show original** in the message panel shows the bytes as they were sent, and copying a message keeps them exactly.
 - Kafscope only reads schemas. It can't send new messages in Avro or Protobuf yet.
 - The registry uses the TLS settings of the cluster, and public certificates work too.
+
+## Dead letters
+
+When an application can't process a message, it often moves it to another topic, the dead letter queue. Browse that topic, and Kafscope shows the error of each message, read from its headers. It knows the headers of Spring Kafka, Spring Cloud Stream, Kafka Connect, Kafka Streams and Quarkus.
+
+Once the cause is fixed, select the messages and choose **Send back**:
+
+- A preview shows where they go, and which ones can't be sent and why.
+- Each goes to the topic it came from, and to the same partition if that is known. You can also choose another topic, for example if the headers don't name one.
+- Key, value and headers stay exactly the same, only the headers about the failure are removed. The messages get a new time.
+- The messages also stay in the dead letter topic, because Kafka can't remove single messages. Kafscope marks the ones it sent only until you leave the page, so take care not to send them twice.
+
+You can send back up to 1,000 messages at once.
 
 ## Connect your own clusters
 
