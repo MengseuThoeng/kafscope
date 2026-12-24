@@ -15,6 +15,7 @@ const MaxTails = 20
 type TailQuery struct {
 	Partition *int32
 	Search    string
+	Where     string
 	// Cursor continues an earlier tail. It is the ID of its last event.
 	Cursor string
 }
@@ -35,6 +36,10 @@ func (s *Messages) Tail(ctx context.Context, id, topic string, q TailQuery, send
 	if q.Partition != nil && *q.Partition < 0 {
 		return false, &Error{Code: CodeInvalid, Field: "partition", Message: "Use 0 or more."}
 	}
+	where, err := parseWhere(q.Where)
+	if err != nil {
+		return false, err
+	}
 	var positions map[int32]int64
 	if q.Cursor != "" {
 		raw, err := base64.RawURLEncoding.DecodeString(q.Cursor)
@@ -53,7 +58,7 @@ func (s *Messages) Tail(ctx context.Context, id, topic string, q TailQuery, send
 	if err != nil {
 		return false, err
 	}
-	err = cl.Tail(ctx, topic, kafka.TailQuery{Partition: q.Partition, Search: q.Search, Positions: positions}, func(b kafka.TailBatch) error {
+	err = cl.Tail(ctx, topic, kafka.TailQuery{Partition: q.Partition, Search: q.Search, Where: where, Positions: positions}, func(b kafka.TailBatch) error {
 		ready = true
 		return send(TailEvent{TailBatch: b, Cursor: encodeCursor(b.Positions)})
 	})

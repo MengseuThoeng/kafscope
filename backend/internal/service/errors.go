@@ -16,6 +16,7 @@ const (
 	CodeGroupActive     Code = "group_active"
 	CodeMessageNotFound Code = "message_not_found"
 	CodeTooManyTails    Code = "too_many_tails"
+	CodeTooManyExports  Code = "too_many_exports"
 	CodeKafka           Code = "kafka_error"
 	CodeBrokerNotFound  Code = "broker_not_found"
 	CodeBrokerOffline   Code = "broker_offline"

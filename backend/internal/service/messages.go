@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -17,16 +18,23 @@ const (
 	defaultMessages = 100
 	maxMessages     = 1000
 	maxSearch       = 200
+	maxWhere        = 500
+	// MaxExport is the most messages in one export.
+	MaxExport  = 10_000
+	maxExports = 2
 )
 
 // Messages reads messages. It never joins a consumer group or commits offsets.
 type Messages struct {
 	conns *Connections
 	tails chan struct{} // holds one value per open tail
+	// exports holds one value per running export, because each can need a lot
+	// of memory.
+	exports chan struct{}
 }
 
 func NewMessages(conns *Connections) *Messages {
-	return &Messages{conns: conns, tails: make(chan struct{}, MaxTails)}
+	return &Messages{conns: conns, tails: make(chan struct{}, MaxTails), exports: make(chan struct{}, maxExports)}
 }
 
 type MessageQuery struct {
@@ -37,7 +45,9 @@ type MessageQuery struct {
 	// Partition is nil for all. FromOffset needs one.
 	Partition *int32
 	Search    string
-	Limit     int
+	// Where holds conditions on fields, see kafka.ParseWhere.
+	Where string
+	Limit int
 	// Cursor is the Next of an earlier page with the same query.
 	Cursor string
 }
@@ -62,6 +72,41 @@ func (s *Messages) Browse(ctx context.Context, id, topic string, q MessageQuery)
 		return MessagePage{}, s.conns.explain(ctx, c, partitionError(topic, q.Partition, err))
 	}
 	return MessagePage{BrowseResult: r, Next: encodeCursor(r.Next)}, nil
+}
+
+// Export reads up to MaxExport whole messages, with the limits of one Browse
+// and at most kafka.MaxExportBytes. It passes them to write, if there is no
+// error, and counts as running until write is done.
+func (s *Messages) Export(ctx context.Context, id, topic string, q MessageQuery, write func(kafka.BrowseResult)) error {
+	limit := cmp.Or(q.Limit, MaxExport)
+	if limit < 1 || limit > MaxExport {
+		return &Error{Code: CodeInvalid, Field: "limit", Message: fmt.Sprintf("Use a number from 1 to %d.", MaxExport)}
+	}
+	q.Limit = 0
+	query, err := q.validate()
+	if err != nil {
+		return err
+	}
+	query.Limit, query.Full = limit, true
+	select {
+	case s.exports <- struct{}{}:
+		defer func() { <-s.exports }()
+	default:
+		return &Error{Code: CodeTooManyExports, Message: "Other exports are still running. Try again when they are done."}
+	}
+	cl, c, err := s.conns.client(ctx, id)
+	if err != nil {
+		return err
+	}
+	r, err := cl.Browse(ctx, topic, query)
+	if errors.Is(err, kafka.ErrTooLarge) {
+		return &Error{Code: CodeInvalid, Field: "limit", Message: fmt.Sprintf("These messages are larger than %d MB together. Export fewer, or narrow the search.", kafka.MaxExportBytes>>20)}
+	}
+	if err != nil {
+		return s.conns.explain(ctx, c, partitionError(topic, q.Partition, err))
+	}
+	write(r)
+	return nil
 }
 
 // Get reads one message in full.
@@ -93,6 +138,11 @@ func (q MessageQuery) validate() (kafka.BrowseQuery, error) {
 	if len(q.Search) > maxSearch {
 		return invalid("search", fmt.Sprintf("Use at most %d characters.", maxSearch))
 	}
+	where, err := parseWhere(q.Where)
+	if err != nil {
+		return out, err
+	}
+	out.Where = where
 	if q.Partition != nil && *q.Partition < 0 {
 		return invalid("partition", "Use 0 or more.")
 	}
@@ -123,6 +173,17 @@ func (q MessageQuery) validate() (kafka.BrowseQuery, error) {
 		}
 	}
 	return out, nil
+}
+
+func parseWhere(text string) ([]kafka.Condition, error) {
+	if len(text) > maxWhere {
+		return nil, &Error{Code: CodeInvalid, Field: "where", Message: fmt.Sprintf("Use at most %d characters.", maxWhere)}
+	}
+	where, err := kafka.ParseWhere(text)
+	if err != nil {
+		return nil, &Error{Code: CodeInvalid, Field: "where", Message: err.Error()}
+	}
+	return where, nil
 }
 
 func encodeCursor(positions map[int32]int64) string {

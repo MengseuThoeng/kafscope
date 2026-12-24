@@ -80,7 +80,7 @@ func TestTailFollowsNewMessages(t *testing.T) {
 func TestTailFilters(t *testing.T) {
 	cl := setupMessages(t, 0)
 	two := int32(2)
-	batches, _ := startTail(t, cl, TailQuery{Partition: &two, Search: "yes"})
+	batches, _ := startTail(t, cl, TailQuery{Partition: &two, Search: "Yes"})
 	produce(t, cl, 1, "yes, but in partition 1")
 	produce(t, cl, 2, "no", "YES here")
 	if values, _ := receive(t, batches, 1); fmt.Sprint(values) != "[YES here]" {

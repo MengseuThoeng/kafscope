@@ -5,7 +5,9 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"math"
 	"slices"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -23,7 +25,12 @@ const (
 	previewBytes    = 8 << 10
 	previewHeader   = 1 << 10
 	maxMessageBytes = 5 << 20
+	// MaxExportBytes is the most a Full browse holds in memory.
+	MaxExportBytes = 100 << 20
 )
+
+// ErrTooLarge means that a Full browse found more than MaxExportBytes.
+var ErrTooLarge = errors.New("the messages are too large together")
 
 type Message struct {
 	Partition int32
@@ -68,7 +75,12 @@ type BrowseQuery struct {
 	// Search keeps messages with this text in the key, value or headers,
 	// ignoring case.
 	Search string
-	Limit  int
+	// Where keeps messages that meet all conditions.
+	Where []Condition
+	Limit int
+	// Full returns whole keys, values and headers, for an export. Browse fails
+	// with ErrTooLarge if they add up to more than MaxExportBytes.
+	Full bool
 	// Positions continue an earlier call with the same query, by partition.
 	Positions map[int32]int64
 }
@@ -128,7 +140,7 @@ func (c *Client) Browse(ctx context.Context, topic string, q BrowseQuery) (Brows
 		return a.Before(b)
 	}
 	out := BrowseResult{Messages: []Message{}, Unavailable: unavailable}
-	search := bytes.ToLower([]byte(q.Search))
+	read := reader{match: newMatcher(q.Search, q.Where), full: q.Full}
 
 	for out.Stopped == "" {
 		var best *scan
@@ -150,7 +162,7 @@ func (c *Client) Browse(ctx context.Context, topic string, q BrowseQuery) (Brows
 		case len(behind) > 0 && out.Scanned >= MaxScan:
 			out.Stopped = StopScan
 		case len(behind) > 0:
-			n, err := c.advance(scanCtx, topic, id, behind, newest, search, MaxScan-out.Scanned)
+			n, err := c.advance(scanCtx, topic, id, behind, newest, &read, MaxScan-out.Scanned)
 			if err != nil {
 				// Running out of time still leaves useful results.
 				if ctx.Err() == nil && errors.Is(scanCtx.Err(), context.DeadlineExceeded) && out.Scanned > 0 {
@@ -275,7 +287,10 @@ func (c *Client) startScans(ctx context.Context, topic string, q BrowseQuery) (i
 
 	// Enough for a full result if messages are spread evenly.
 	window := max(20, int64(2*q.Limit/max(1, len(scans))))
-	if q.Search != "" {
+	switch {
+	case q.Full:
+		window = min(window, maxFullWindow)
+	case newMatcher(q.Search, q.Where).filters():
 		window = max(window, 500)
 	}
 	for _, s := range scans {
@@ -293,9 +308,40 @@ func (c *Client) topicDetail(ctx context.Context, topic string) (kadm.TopicDetai
 	return t, t.Err
 }
 
+// maxFullWindow keeps a Full browse from reading much more than it returns.
+const maxFullWindow = 500
+
+// reader picks the messages to keep and copies them.
+type reader struct {
+	match matcher
+	full  bool
+	// size counts the bytes kept by a full read. Brokers are read at the same time.
+	size atomic.Int64
+}
+
+// keep returns nil for a message that does not match, or is too much.
+func (r *reader) keep(rec *kgo.Record) *Message {
+	if !r.match.matches(rec) {
+		return nil
+	}
+	if !r.full {
+		m := toMessage(rec, previewBytes, previewHeader)
+		return &m
+	}
+	size := len(rec.Key) + len(rec.Value)
+	for _, h := range rec.Headers {
+		size += len(h.Key) + len(h.Value)
+	}
+	if r.size.Add(int64(size)) > MaxExportBytes {
+		return nil
+	}
+	m := toMessage(rec, math.MaxInt, math.MaxInt)
+	return &m
+}
+
 // advance reads the next part of each scan, at most budget messages in total,
 // and returns how many it read. After an error the scans are unchanged.
-func (c *Client) advance(ctx context.Context, topic string, id kadm.TopicID, scans []*scan, newest bool, search []byte, budget int) (int, error) {
+func (c *Client) advance(ctx context.Context, topic string, id kadm.TopicID, scans []*scan, newest bool, read *reader, budget int) (int, error) {
 	scans = scans[:min(len(scans), budget)]
 	share := int64(budget / len(scans))
 	ranges := make([]*fetchRange, len(scans))
@@ -317,14 +363,17 @@ func (c *Client) advance(ctx context.Context, topic string, id kadm.TopicID, sca
 				p.reached = rec.Timestamp
 			}
 			p.scanned++
-			if matches(rec, search) {
-				p.found = append(p.found, toMessage(rec, previewBytes, previewHeader))
+			if m := read.keep(rec); m != nil {
+				p.found = append(p.found, *m)
 			}
 		}
 		ranges[i] = r
 	}
 	if err := c.fetchRanges(ctx, topic, id, ranges); err != nil {
 		return 0, err
+	}
+	if read.size.Load() > MaxExportBytes {
+		return 0, ErrTooLarge
 	}
 
 	scanned := 0
@@ -342,20 +391,12 @@ func (c *Client) advance(ctx context.Context, topic string, id kadm.TopicID, sca
 		}
 		s.found = append(s.found, p.found...)
 		// Matches are rare or offsets are missing, so read more at once.
-		s.window = min(s.window*2, 10_000)
+		if s.window *= 2; read.full {
+			s.window = min(s.window, maxFullWindow)
+		}
+		s.window = min(s.window, 10_000)
 	}
 	return scanned, nil
-}
-
-// matches expects search in lower case.
-func matches(r *kgo.Record, search []byte) bool {
-	if len(search) == 0 {
-		return true
-	}
-	has := func(b []byte) bool { return bytes.Contains(bytes.ToLower(b), search) }
-	return has(r.Key) || has(r.Value) || slices.ContainsFunc(r.Headers, func(h kgo.RecordHeader) bool {
-		return has([]byte(h.Key)) || has(h.Value)
-	})
 }
 
 // Message reads one message in full. It returns nil if that offset holds none.

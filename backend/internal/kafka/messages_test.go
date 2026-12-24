@@ -166,3 +166,31 @@ func TestToData(t *testing.T) {
 		t.Errorf("got %+v", d)
 	}
 }
+
+func TestBrowseFull(t *testing.T) {
+	cl := setupMessages(t, 2000)
+	r, err := cl.Browse(t.Context(), "orders", BrowseQuery{From: FromOldest, Limit: 1500, Full: true})
+	if err != nil || len(r.Messages) != 1500 || string(r.Messages[1499].Value.Bytes) != "1499" || r.Stopped != StopLimit {
+		t.Fatalf("got %d messages, %s, %v", len(r.Messages), r.Stopped, err)
+	}
+
+	big := strings.Repeat("x", 900<<10)
+	for range 3 {
+		produce(t, cl, 3, big)
+	}
+	three := int32(3)
+	r, err = cl.Browse(t.Context(), "orders", BrowseQuery{Partition: &three, Limit: 10, Full: true})
+	if err != nil || len(r.Messages) != 3 || len(r.Messages[0].Value.Bytes) != len(big) {
+		t.Fatalf("got %d messages, %v", len(r.Messages), err)
+	}
+	for range 115 {
+		produce(t, cl, 3, big)
+	}
+	if _, err = cl.Browse(t.Context(), "orders", BrowseQuery{Partition: &three, Limit: 1000, Full: true}); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("got %v", err)
+	}
+	// The limit is for what is kept, not for what is searched.
+	if _, err = cl.Browse(t.Context(), "orders", BrowseQuery{Search: "nothing", Limit: 1000, Full: true}); err != nil {
+		t.Errorf("got %v", err)
+	}
+}

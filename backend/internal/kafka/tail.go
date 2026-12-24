@@ -31,6 +31,7 @@ type TailQuery struct {
 	// Partition is nil for all.
 	Partition *int32
 	Search    string
+	Where     []Condition
 	// Positions continue an earlier tail, by partition. Others start at their
 	// end, or at their start if they were added since.
 	Positions map[int32]int64
@@ -64,7 +65,7 @@ func (c *Client) Tail(ctx context.Context, topic string, q TailQuery, send func(
 		return err
 	}
 	defer own.kgo.Close()
-	t := &tail{c: own, topic: topic, q: q, positions: map[int32]int64{}, search: []byte(q.Search)}
+	t := &tail{c: own, topic: topic, q: q, positions: map[int32]int64{}, match: newMatcher(q.Search, q.Where)}
 	for p, o := range q.Positions {
 		t.positions[p] = o
 	}
@@ -112,7 +113,7 @@ type tail struct {
 	c         *Client
 	topic     string
 	q         TailQuery
-	search    []byte
+	match     matcher
 	id        kadm.TopicID
 	leaders   map[int32]int32
 	positions map[int32]int64
@@ -291,7 +292,7 @@ func (t *tail) readLeader(ctx context.Context, leader int32, positions map[int32
 			default:
 				positions[p] = pf.next
 				for _, rec := range pf.records {
-					if matches(rec, t.search) {
+					if t.match.matches(rec) {
 						r.found = append(r.found, toMessage(rec, previewBytes, previewHeader))
 					}
 				}
