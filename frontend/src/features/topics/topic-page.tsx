@@ -19,6 +19,7 @@ import { ApiError } from '@/lib/api'
 import { formatBytes, formatNumber, plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { topicConfigsQuery, topicQuery, useDeleteTopic, usePurgeTopic, type Partition } from './api'
+import { AddPartitionsDialog } from './add-partitions'
 import { EditSettingDialog } from './edit-setting'
 import { TopicGroups } from './topic-groups'
 import { TopicState } from './topic-state'
@@ -56,7 +57,7 @@ function TopicView({ cluster, name }: { cluster: Cluster; name: string }) {
   const [params] = useSearchParams()
   const tab = params.get('tab') ?? ''
   const topic = useQuery(topicQuery(cluster.id, name))
-  const [dialog, setDialog] = useState<'purge' | 'delete'>()
+  const [dialog, setDialog] = useState<'partitions' | 'purge' | 'delete'>()
   const [removed, setRemoved] = useState<number>()
 
   if (topic.isError) {
@@ -97,7 +98,10 @@ function TopicView({ cluster, name }: { cluster: Cluster; name: string }) {
         {t.internal ? (
           <p className="text-xs text-muted-foreground">Internal topic, used by Kafka itself</p>
         ) : cluster.readOnly ? null : (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setDialog('partitions')}>
+              Add partitions
+            </Button>
             <Button variant="outline" onClick={() => setDialog('purge')}>
               Purge messages
             </Button>
@@ -126,6 +130,9 @@ function TopicView({ cluster, name }: { cluster: Cluster; name: string }) {
         <Partitions partitions={t.partitionList} />
       )}
 
+      {dialog === 'partitions' && (
+        <AddPartitionsDialog clusterId={cluster.id} topic={name} current={t.partitions} onClose={close} />
+      )}
       {dialog === 'purge' && (
         <PurgeDialog
           clusterId={cluster.id}

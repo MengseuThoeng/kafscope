@@ -192,16 +192,52 @@ test('offers no changes on read-only clusters and internal topics', async () => 
   const { unmount } = open('/c/c1/topics/orders?tab=settings')
   await screen.findByText('Read-only')
   await screen.findByText('log.dirs')
-  expect(screen.queryByRole('button', { name: /Delete|Purge|Edit/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Add|Add|Delete|Purge|Edit/ })).toBeNull()
   unmount()
 
   startServer([cluster()], { 'GET /clusters/c1/topics/orders': { body: topicDetails({ internal: true }) } })
   open('/c/c1/topics/orders')
   await screen.findByText('Internal topic, used by Kafka itself')
-  expect(screen.queryByRole('button', { name: /Delete|Purge/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Add|Delete|Purge/ })).toBeNull()
 })
 
 test('reads settings lines', () => {
   expect(parseSettings(' a = 1 \n\nb=x=y')).toEqual({ configs: { a: '1', b: 'x=y' } })
   expect(parseSettings('=1').bad).toBe('=1')
+})
+
+test('adds partitions after a warning about keys', async () => {
+  const user = userEvent.setup()
+  const requests = startServer([cluster({ name: 'Prod' })], {
+    'GET /clusters/c1/topics/orders': { body: topicDetails({ partitions: 3 }) },
+    'POST /clusters/c1/topics/orders/partitions': { status: 204 },
+  })
+  open('/c/c1/topics/orders')
+  await user.click(await screen.findByRole('button', { name: 'Add partitions' }))
+  const dialog = within(screen.getByRole('dialog'))
+  dialog.getByText('Prod')
+  dialog.getByText(/same key may go to another partition/)
+  const total = dialog.getByLabelText('New number of partitions')
+  await user.type(total, '3')
+  expect(dialog.getByRole<HTMLButtonElement>('button', { name: 'Add partitions' }).disabled).toBe(true)
+  await user.clear(total)
+  await user.type(total, '4')
+  await user.click(dialog.getByRole('button', { name: 'Add 1 partition' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(requests.find((r) => r.route.endsWith('/partitions'))!.body).toEqual({ total: 4 })
+})
+
+test('shows why partitions could not be added', async () => {
+  const user = userEvent.setup()
+  startServer([cluster()], {
+    'POST /clusters/c1/topics/orders/partitions': {
+      status: 400,
+      body: { error: { code: 'invalid_input', field: 'total', message: 'The topic already has 9.' } },
+    },
+  })
+  open('/c/c1/topics/orders')
+  await user.click(await screen.findByRole('button', { name: 'Add partitions' }))
+  await user.type(screen.getByLabelText('New number of partitions'), '9{Enter}')
+  await screen.findByText('The topic already has 9.')
+  screen.getByRole('dialog')
 })

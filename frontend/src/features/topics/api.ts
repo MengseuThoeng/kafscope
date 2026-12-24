@@ -126,6 +126,16 @@ export function usePurgeTopic(cluster: string, topic: string) {
   })
 }
 
+/** `total` is the new number of partitions, not how many to add. */
+export function useSetPartitions(cluster: string, topic: string) {
+  const refresh = useRefresh(cluster)
+  return useMutation({
+    mutationFn: (total: number) =>
+      api<void>(`${topicPath(cluster, topic)}/partitions`, { method: 'POST', body: { total } }),
+    onSuccess: refresh,
+  })
+}
+
 export function useAlterTopic(cluster: string, topic: string) {
   const refresh = useRefresh(cluster)
   return useMutation({
