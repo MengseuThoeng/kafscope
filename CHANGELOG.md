@@ -2,14 +2,14 @@
 
 Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
 
-## Unreleased
+## 0.1.1 - 2026-12-24
 
 - Searching topics and consumer groups no longer drops letters when you type fast.
-- A click anywhere in a broker's row opens it.
+- A click anywhere in the row of a cluster, broker, topic or consumer group opens it.
 - An empty cluster says "No partitions yet" instead of "All partitions are in sync".
 - The page of a topic that does not exist no longer offers to browse its messages.
 - The cluster form has a Cancel button.
-- Creating a topic shows every error next to its field, instead of some in a browser popup.
+- Creating a topic, browsing messages and resetting offsets show every error next to its field, instead of some in a browser popup.
 - "Add header" puts the cursor in the new header's name.
 
 ## 0.1.0 - 2026-12-24
