@@ -2,6 +2,10 @@
 
 Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
 
+## Unreleased
+
+- Searching topics and consumer groups no longer drops letters when you type fast.
+
 ## 0.1.0 - 2026-12-24
 
 The first release.

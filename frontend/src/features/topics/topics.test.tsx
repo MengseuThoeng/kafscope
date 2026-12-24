@@ -45,6 +45,23 @@ test('searches, sorts and pages on the server', async () => {
   await waitFor(() => expect(requests.at(-1)!.route).toBe('GET /clusters/c1/topics?search=pay&sort=-size&page=1'))
 })
 
+test('keeps every letter typed in the search, and follows the address', async () => {
+  const user = userEvent.setup({ delay: null })
+  const requests = startServer([cluster()])
+  open('/c/c1/topics?search=old')
+  const input = await screen.findByLabelText<HTMLInputElement>('Search topics')
+  expect(input.value).toBe('old')
+  await user.clear(input)
+  await user.type(input, 'kafscope')
+  expect(input.value).toBe('kafscope')
+  await waitFor(() => expect(requests.at(-1)!.route).toBe('GET /clusters/c1/topics?search=kafscope&sort=name&page=1'))
+  expect(input.value).toBe('kafscope')
+  // One request for the word, not one per letter.
+  expect(requests.filter((r) => r.route.includes('search=k'))).toHaveLength(1)
+  await user.click(screen.getAllByRole('link', { name: 'Topics' })[0]!)
+  await waitFor(() => expect(input.value).toBe(''))
+})
+
 test('creates a topic and shows an error next to its field', async () => {
   const user = userEvent.setup()
   const replies = {

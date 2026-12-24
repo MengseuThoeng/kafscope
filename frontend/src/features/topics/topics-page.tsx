@@ -2,11 +2,11 @@ import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { Pages, SortHeader, useListParams } from '@/components/list'
+import { Pages, SearchField, SortHeader, useListParams } from '@/components/list'
 import { EmptyState } from '@/components/page'
 import { QueryError } from '@/components/query-error'
 import { Button } from '@/components/ui/button'
-import { Checkbox, Input } from '@/components/ui/field'
+import { Checkbox } from '@/components/ui/field'
 import { Table } from '@/components/ui/table'
 import type { Cluster } from '@/features/clusters/api'
 import { ClusterPage } from '@/features/clusters/cluster-page'
@@ -61,15 +61,7 @@ export function TopicList({ cluster, linkTo }: ListProps) {
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-3">
-        <Input
-          data-page-search
-          type="search"
-          aria-label="Search topics"
-          placeholder="Search by name"
-          className="max-w-xs"
-          value={search}
-          onChange={(e) => change('search', e.target.value)}
-        />
+        <SearchField label="Search topics" value={search} onSearch={(s) => change('search', s)} />
         <Checkbox
           label="Show internal topics"
           checked={internal}

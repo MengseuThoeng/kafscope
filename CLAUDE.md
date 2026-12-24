@@ -63,7 +63,7 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 
 - Frontend code is grouped by feature in `src/features/<name>`. Shared pieces go in `src/components`, primitives in `src/components/ui`.
 - Data read from a cluster uses query keys that start with `['cluster', id]`.
-- Lists use `Table` with `SortHeader`, `Pages` and `useListParams` from `src/components/list.tsx`, failed loads use `QueryError`, states use `StatusDot` with words next to it.
+- Lists use `Table` with `SearchField`, `SortHeader`, `Pages` and `useListParams` from `src/components/list.tsx`, failed loads use `QueryError`, states use `StatusDot` with words next to it.
 - Format JSON with `formatJson`. `JSON.parse` rounds 64-bit numbers.
 - Actions that destroy data use `ConfirmDialog` with `typeToConfirm`. List search, sort and page live in the URL.
 - Cluster pages live at `/c/:clusterId/<page>` and use `ClusterPage`, which handles loading and connection errors.

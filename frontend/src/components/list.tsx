@@ -1,6 +1,8 @@
 import { ArrowDown, ArrowUp } from 'lucide-react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/field'
 import { formatNumber } from '@/lib/format'
 
 /** Search, sort and page live in the address, so that links and the back button keep them. */
@@ -18,6 +20,54 @@ export function useListParams() {
       { replace: name !== 'page' },
     )
   return [params, change] as const
+}
+
+interface SearchFieldProps {
+  label: string
+  /** The search in the address. */
+  value: string
+  onSearch: (search: string) => void
+}
+
+/**
+ * The search of a list. It keeps the typed text itself and passes it on after a
+ * short pause: the address updates too late to hold it, and fast typing would lose letters.
+ */
+export function SearchField({ label, value, onSearch }: SearchFieldProps) {
+  const [text, setText] = useState(value)
+  const [sent, setSent] = useState(value)
+  const [seen, setSeen] = useState(value)
+  const search = useEffectEvent(onSearch)
+
+  // The address changed. Unless this field did it, a link or the back button did, so follow it.
+  if (value !== seen) {
+    setSeen(value)
+    if (value !== sent) {
+      setText(value)
+      setSent(value)
+    }
+  }
+
+  useEffect(() => {
+    if (text === sent) return
+    const timer = setTimeout(() => {
+      setSent(text)
+      search(text)
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [text, sent])
+
+  return (
+    <Input
+      data-page-search
+      type="search"
+      aria-label={label}
+      placeholder="Search by name"
+      className="max-w-xs"
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+    />
+  )
 }
 
 interface SortHeaderProps {

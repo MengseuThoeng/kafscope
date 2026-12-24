@@ -1,9 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { Pages, SortHeader, useListParams } from '@/components/list'
+import { Pages, SearchField, SortHeader, useListParams } from '@/components/list'
 import { EmptyState } from '@/components/page'
 import { QueryError } from '@/components/query-error'
-import { Input } from '@/components/ui/field'
 import { Table } from '@/components/ui/table'
 import type { Cluster } from '@/features/clusters/api'
 import { ClusterPage } from '@/features/clusters/cluster-page'
@@ -28,15 +27,7 @@ function GroupList({ cluster }: { cluster: Cluster }) {
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-3">
-        <Input
-          data-page-search
-          type="search"
-          aria-label="Search consumer groups"
-          placeholder="Search by name"
-          className="max-w-xs"
-          value={search}
-          onChange={(e) => change('search', e.target.value)}
-        />
+        <SearchField label="Search consumer groups" value={search} onSearch={(s) => change('search', s)} />
         <p role="status" className="ml-auto text-xs text-muted-foreground tabular-nums">
           {groups.data ? plural(groups.data.total, 'group') : 'Reading consumer groups'}
         </p>
