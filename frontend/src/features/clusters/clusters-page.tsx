@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Outlet } from 'react-router'
+import { LinkRow } from '@/components/list'
 import { EmptyState, Page } from '@/components/page'
 import { QueryError } from '@/components/query-error'
 import { Button } from '@/components/ui/button'
@@ -89,7 +90,7 @@ function security({ tls, sasl }: Cluster) {
 
 function ClusterRow({ cluster: c, onRemove }: { cluster: Cluster; onRemove: () => void }) {
   return (
-    <tr>
+    <LinkRow to={clusterPath(c.id, 'brokers')}>
       <td>
         <Link to={clusterPath(c.id, 'brokers')} className="font-medium underline-offset-4 hover:underline">
           {c.name}
@@ -121,7 +122,7 @@ function ClusterRow({ cluster: c, onRemove }: { cluster: Cluster; onRemove: () =
           </div>
         )}
       </td>
-    </tr>
+    </LinkRow>
   )
 }
 

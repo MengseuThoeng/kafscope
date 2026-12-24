@@ -61,7 +61,10 @@ test('changes where to start', async () => {
   await user.selectOptions(screen.getByLabelText('Partition'), 'Partition 1')
   await waitFor(() => expect(last()).toBe(`${api}?partition=1&search=paid`))
   await user.selectOptions(screen.getByLabelText('Start from'), 'From an offset')
+  await user.click(screen.getByRole('button', { name: 'Read' }))
+  screen.getByText('Enter a whole number, 0 or more.')
   await user.type(screen.getByLabelText('Offset'), '42{Enter}')
+  expect(screen.queryByText('Enter a whole number, 0 or more.')).toBeNull()
   await waitFor(() => expect(last()).toBe(`${api}?from=offset&partition=1&offset=42&search=paid`))
 })
 

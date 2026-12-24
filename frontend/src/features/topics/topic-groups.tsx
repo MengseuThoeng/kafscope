@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
+import { LinkRow } from '@/components/list'
 import { QueryError } from '@/components/query-error'
 import { Table } from '@/components/ui/table'
 import type { Cluster } from '@/features/clusters/api'
@@ -40,7 +41,7 @@ export function TopicGroups({ cluster, topic }: { cluster: Cluster; topic: strin
         </thead>
         <tbody>
           {groups.data.groups.map((g) => (
-            <tr key={g.name}>
+            <LinkRow key={g.name} to={clusterPath(cluster.id, `consumers/${encodeURIComponent(g.name)}`)}>
               <td>
                 <Link
                   to={clusterPath(cluster.id, `consumers/${encodeURIComponent(g.name)}`)}
@@ -57,7 +58,7 @@ export function TopicGroups({ cluster, topic }: { cluster: Cluster; topic: strin
                 {/* A group with members but no commits yet has no entry for the topic. */}
                 <Lag value={g.topics.find((t) => t.name === topic)?.lag ?? null} />
               </td>
-            </tr>
+            </LinkRow>
           ))}
         </tbody>
       </Table>

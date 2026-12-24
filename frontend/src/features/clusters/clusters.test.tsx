@@ -42,6 +42,16 @@ test('adds a cluster and opens it', async () => {
   })
 })
 
+test('opens a cluster from its row, but not from the buttons in it', async () => {
+  startServer([cluster()])
+  open('/clusters')
+  await click('Remove Local')
+  await click('Cancel')
+  screen.getByRole('heading', { level: 1, name: 'Clusters' })
+  await userEvent.click(screen.getByText('kafka:9092'))
+  await screen.findByRole('heading', { level: 1, name: 'Brokers' })
+})
+
 test('Cancel closes the form', async () => {
   startServer([])
   open('/clusters/new')

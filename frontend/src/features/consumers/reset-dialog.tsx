@@ -15,6 +15,12 @@ const targets: [ResetTo, string][] = [
   ['shift', 'Back or forward'],
 ]
 
+const valueErrors = {
+  time: 'Enter a date and time.',
+  offset: 'Enter a whole number, 0 or more.',
+  shift: 'Enter how many messages to move, such as -100 or 100.',
+}
+
 interface Props {
   clusterId: string
   group: GroupDetails
@@ -33,6 +39,7 @@ export function ResetDialog({ clusterId, group, onClose, onReset }: Props) {
   const [partition, setPartition] = useState('')
   const [to, setTo] = useState<ResetTo>('earliest')
   const [value, setValue] = useState('')
+  const [valueError, setValueError] = useState<string>()
   const [typed, setTyped] = useState('')
   const [previewed, setPreviewed] = useState<{ request: string; changes: OffsetChange[] }>()
 
@@ -54,6 +61,7 @@ export function ResetDialog({ clusterId, group, onClose, onReset }: Props) {
   // Any change to the form starts over from the preview.
   const edit = <T,>(set: (v: T) => void) => (v: T) => {
     set(v)
+    setValueError(undefined)
     setTyped('')
     preview.reset()
     reset.reset()
@@ -62,6 +70,13 @@ export function ResetDialog({ clusterId, group, onClose, onReset }: Props) {
   const submit = (e: SubmitEvent) => {
     e.preventDefault()
     if (!shown) {
+      // The state is empty when the text is not a number, so ask the input itself.
+      const invalid = e.currentTarget.querySelector<HTMLInputElement>('input:invalid')
+      if (invalid && needsValue) {
+        setValueError(valueErrors[to])
+        invalid.focus()
+        return
+      }
       preview.mutate(request, { onSuccess: (r) => setPreviewed({ request: JSON.stringify(request), changes: r.changes }) })
     } else if (typed === group.name) {
       reset.mutate({ ...request, confirm: typed }, { onSuccess: (r) => onReset(r.changes.filter(moves).length) })
@@ -70,7 +85,7 @@ export function ResetDialog({ clusterId, group, onClose, onReset }: Props) {
 
   return (
     <FormDialog title="Reset offsets" onClose={onClose}>
-      <form onSubmit={submit} className="flex min-h-0 flex-col">
+      <form noValidate onSubmit={submit} className="flex min-h-0 flex-col">
         <div className="space-y-4 overflow-y-auto p-5">
           <p className="leading-relaxed text-muted-foreground">
             Choose where <span className="font-mono text-[13px] break-all text-foreground">{group.name}</span> continues
@@ -141,6 +156,7 @@ export function ResetDialog({ clusterId, group, onClose, onReset }: Props) {
                     shift: 'A negative number reads messages again, a positive one skips them.',
                   }[to]
                 }
+                error={valueError}
               >
                 {(control) => (
                   <Input

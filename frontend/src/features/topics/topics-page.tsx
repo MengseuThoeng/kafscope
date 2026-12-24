@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { Pages, SearchField, SortHeader, useListParams } from '@/components/list'
+import { LinkRow, Pages, SearchField, SortHeader, useListParams } from '@/components/list'
 import { EmptyState } from '@/components/page'
 import { QueryError } from '@/components/query-error'
 import { Button } from '@/components/ui/button'
@@ -116,7 +116,7 @@ function TopicTable({ pathOf, page, sort, onSort }: TableProps) {
       </thead>
       <tbody>
         {page.topics.map((t) => (
-          <tr key={t.name}>
+          <LinkRow key={t.name} to={pathOf(t.name)}>
             <td>
               <Link
                 to={pathOf(t.name)}
@@ -134,7 +134,7 @@ function TopicTable({ pathOf, page, sort, onSort }: TableProps) {
             <td className="text-right whitespace-nowrap tabular-nums">
               {t.sizeBytes === null ? <span className="text-muted-foreground">Unknown</span> : formatBytes(t.sizeBytes)}
             </td>
-          </tr>
+          </LinkRow>
         ))}
       </tbody>
     </Table>
