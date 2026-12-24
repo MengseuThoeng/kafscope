@@ -42,6 +42,13 @@ test('adds a cluster and opens it', async () => {
   })
 })
 
+test('Cancel closes the form', async () => {
+  startServer([])
+  open('/clusters/new')
+  await click('Cancel')
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+})
+
 test('shows a server error next to its field and focuses it', async () => {
   const body = { error: { code: 'name_taken', message: 'Another cluster already uses this name.', field: 'name' } }
   startServer([], { 'POST /clusters': { status: 409, body } })

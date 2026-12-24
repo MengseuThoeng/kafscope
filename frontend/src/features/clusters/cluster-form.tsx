@@ -78,14 +78,15 @@ export function ClusterDialog() {
   }, [clusters, editable, navigate])
 
   if (!clusters || !editable) return null
+  const close = () => void navigate('/clusters')
   return (
-    <FormDialog title={cluster ? `Edit ${cluster.name}` : 'Add cluster'} onClose={() => void navigate('/clusters')}>
-      <ClusterForm key={clusterId} cluster={cluster} />
+    <FormDialog title={cluster ? `Edit ${cluster.name}` : 'Add cluster'} onClose={close}>
+      <ClusterForm key={clusterId} cluster={cluster} onClose={close} />
     </FormDialog>
   )
 }
 
-function ClusterForm({ cluster }: { cluster?: Cluster }) {
+function ClusterForm({ cluster, onClose }: { cluster?: Cluster; onClose: () => void }) {
   const [form, setForm] = useState(() => initialState(cluster))
   const navigate = useNavigate()
   const formRef = useRef<HTMLFormElement>(null)
@@ -259,7 +260,7 @@ function ClusterForm({ cluster }: { cluster?: Cluster }) {
             </div>
           )}
         </div>
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
             disabled={test.isPending}
@@ -270,9 +271,14 @@ function ClusterForm({ cluster }: { cluster?: Cluster }) {
           >
             {test.isPending ? 'Testing' : 'Test connection'}
           </Button>
-          <Button type="submit" disabled={save.isPending}>
-            {cluster ? 'Save changes' : 'Add cluster'}
-          </Button>
+          <div className="ml-auto flex gap-2">
+            <Button variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={save.isPending}>
+              {cluster ? 'Save changes' : 'Add cluster'}
+            </Button>
+          </div>
         </div>
       </div>
     </form>

@@ -8,7 +8,11 @@ import type { Overview } from './api'
 
 const tones: Record<Overview['health'], Tone> = { healthy: 'good', degraded: 'warning', critical: 'bad' }
 
+/** A new cluster has nothing that could be in sync. */
+const isEmpty = (o: Overview) => o.health === 'healthy' && o.partitions === 0
+
 function headline(o: Overview) {
+  if (isEmpty(o)) return ['No partitions yet', 'Their health shows up here once this cluster has a topic.']
   switch (o.health) {
     case 'healthy':
       return ['All partitions are in sync', 'Every partition has a leader and all of its copies.']
@@ -30,7 +34,7 @@ export function ClusterHealth({ overview: o }: { overview: Overview }) {
   return (
     <section aria-label="Cluster health">
       <h2 className="flex items-center gap-2.5 text-lg font-semibold tracking-tight">
-        <StatusDot tone={tones[o.health]} className="size-2.5" />
+        <StatusDot tone={isEmpty(o) ? 'unknown' : tones[o.health]} className="size-2.5" />
         {title}
       </h2>
       <p className="mt-1 max-w-[70ch] text-muted-foreground">{text}</p>
