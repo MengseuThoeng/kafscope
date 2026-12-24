@@ -93,6 +93,6 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] 9 Copy a message into a new one, cluster colors, read-only badge
 - [x] 10 Search by field, export to JSON and CSV
 - [x] 11 Add partitions
-- [ ] Release 0.2
+- [x] Release 0.2
 
 Later, in this order: Schema Registry (0.3), a dead letter queue tool, Kafka Connect (0.4). Also keep the design open for: login + RBAC + audit log, ACLs, lag history and alerting.
