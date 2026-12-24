@@ -2,11 +2,13 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, CopyPlus, X } from 'lucide-react'
 import { Dialog } from 'radix-ui'
 import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { Link } from 'react-router'
 import { Fact, Facts } from '@/components/facts'
 import { Button } from '@/components/ui/button'
 import { clustersQuery } from '@/features/clusters/api'
+import { clusterPath } from '@/features/clusters/current-cluster'
 import { formatBytes, formatTime } from '@/lib/format'
-import { messageQuery, type Message } from './api'
+import { messageQuery, type Failure, type Message } from './api'
 import { DataView } from './data-view'
 
 interface Props {
@@ -119,6 +121,7 @@ export function MessagePanel({ clusterId, topic, message, onPrevious, onNext, on
                 Only the start is shown, because the value is very long ({formatBytes(full.data.value.size)}).
               </p>
             )}
+            {m.failure && <FailureView clusterId={clusterId} failure={m.failure} />}
             <DataView label="Key" data={m.key} none="This message has no key." hasRegistry={hasRegistry} />
             <DataView
               label="Value"
@@ -146,5 +149,48 @@ export function MessagePanel({ clusterId, topic, message, onPrevious, onNext, on
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  )
+}
+
+/** Why an application gave up on this message, and where it came from. */
+function FailureView({ clusterId, failure: f }: { clusterId: string; failure: Failure }) {
+  const place = f.topic + (f.partition === null ? '' : `, partition ${f.partition}`) + (f.offset === null ? '' : `, offset ${f.offset}`)
+  // Without a partition and offset this opens the newest messages.
+  const at =
+    f.partition === null || f.offset === null
+      ? ''
+      : `?${new URLSearchParams({ from: 'offset', partition: `${f.partition}`, offset: `${f.offset}` })}`
+  return (
+    <section className="border-l-2 border-destructive pl-3">
+      <h3 className="mb-1 font-medium">Why it failed</h3>
+      <p className="leading-relaxed break-words">{f.error || 'The headers have no error message.'}</p>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1">
+        {f.exception && (
+          <>
+            <dt className="text-muted-foreground">Exception</dt>
+            <dd className="font-mono text-[13px] break-all">{f.exception}</dd>
+          </>
+        )}
+        {f.topic && (
+          <>
+            <dt className="text-muted-foreground">Came from</dt>
+            <dd className="break-all">
+              <Link
+                className="underline underline-offset-4"
+                to={clusterPath(clusterId, `messages/${encodeURIComponent(f.topic)}${at}`)}
+              >
+                {place}
+              </Link>
+            </dd>
+          </>
+        )}
+        {f.consumer && (
+          <>
+            <dt className="text-muted-foreground">Consumer</dt>
+            <dd className="font-mono text-[13px] break-all">{f.consumer}</dd>
+          </>
+        )}
+      </dl>
+    </section>
   )
 }

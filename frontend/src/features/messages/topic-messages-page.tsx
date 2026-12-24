@@ -16,6 +16,7 @@ import { ExportDialog } from './export-dialog'
 import { LiveTail } from './live-view'
 import { MessagePanel } from './message-panel'
 import { MessageTable, idOf } from './message-table'
+import { ResendDialog, isDeadLetterTopic } from './resend-dialog'
 import { SendMessageButton, SendMessageDialog } from './send-message'
 
 export function TopicMessagesPage() {
@@ -66,6 +67,9 @@ function Messages({ cluster, topic }: { cluster: Cluster; topic: string }) {
   )
 }
 
+/** The most that the server sends back at once. */
+const maxResend = 1000
+
 interface BrowserProps {
   clusterId: string
   topic: string
@@ -81,6 +85,10 @@ function Browser({ clusterId, topic, onCopy }: BrowserProps) {
   const details = useQuery({ ...topicQuery(clusterId, topic), refetchInterval: false })
   const [selected, setSelected] = useState<string>()
   const [exporting, setExporting] = useState(false)
+  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
+  const [sent, setSent] = useState<ReadonlySet<string>>(new Set())
+  /** The messages in the dialog. They stay the same while it is open. */
+  const [resending, setResending] = useState<Message[]>()
   const whereError = read.error instanceof ApiError && read.error.field === 'where' ? read.error.message : undefined
 
   const messages = read.data?.pages.flatMap((p) => p.messages) ?? []
@@ -89,8 +97,13 @@ function Browser({ clusterId, topic, onCopy }: BrowserProps) {
   const previous = messages[index - 1]
   const next = messages[index + 1]
 
+  // onCopy is only there if Kafscope can write.
+  const canResend = !!onCopy && (isDeadLetterTopic(topic) || messages.some((m) => m.failure))
+  const picked = canResend ? messages.filter((m) => checked.has(idOf(m))) : []
+
   const start = (wanted: string) => {
     setSelected(undefined)
+    setChecked(new Set())
     // The same question again means: read again.
     if (wanted === query) void client.resetQueries({ queryKey: options.queryKey })
     else setParams(wanted)
@@ -120,7 +133,34 @@ function Browser({ clusterId, topic, onCopy }: BrowserProps) {
         <>
           <Unavailable pages={read.data.pages} />
           {messages.length > 0 && (
-            <MessageTable messages={messages} selected={index} onSelect={(m) => setSelected(idOf(m))} />
+            <>
+              {canResend && (
+                <div className="mb-2 flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2">
+                  {picked.length === 0 ? (
+                    <p className="text-muted-foreground">Select messages to send them back to their topic.</p>
+                  ) : (
+                    <>
+                      <p role="status">{plural(picked.length, 'message')} selected</p>
+                      <Button disabled={picked.length > maxResend} onClick={() => setResending(picked)}>
+                        Send back
+                      </Button>
+                      <Button variant="ghost" onClick={() => setChecked(new Set())}>
+                        Clear
+                      </Button>
+                      {picked.length > maxResend && (
+                        <p className="text-destructive">Select at most {formatNumber(maxResend)}.</p>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+              <MessageTable
+                messages={messages}
+                selected={index}
+                onSelect={(m) => setSelected(idOf(m))}
+                checked={canResend ? { ids: checked, sent, onChange: setChecked } : undefined}
+              />
+            </>
           )}
           <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
             <p role="status" className="text-muted-foreground">
@@ -140,6 +180,19 @@ function Browser({ clusterId, topic, onCopy }: BrowserProps) {
             </p>
           )}
         </>
+      )}
+      {resending && (
+        <ResendDialog
+          clusterId={clusterId}
+          topic={topic}
+          messages={resending}
+          onSent={(ids) => {
+            setSent(new Set([...sent, ...ids]))
+            // What was not sent stays selected.
+            setChecked(new Set([...checked].filter((id) => !ids.includes(id))))
+          }}
+          onClose={() => setResending(undefined)}
+        />
       )}
       {current && (
         <MessagePanel

@@ -32,6 +32,20 @@ export interface Message {
   /** Null for a deletion in a compacted topic. */
   value: Data | null
   headers: { key: string; value: Data | null }[]
+  /** For a dead letter: what its headers say about the failure. */
+  failure?: Failure
+}
+
+export interface Failure {
+  /** Where the message came from. Empty if unknown, like the other texts. */
+  topic: string
+  partition: number | null
+  offset: number | null
+  error: string
+  /** The full class name. */
+  exception: string
+  /** The consumer group or connector that gave up. */
+  consumer: string
 }
 
 export interface MessagePage {
@@ -102,6 +116,42 @@ export function useSendMessage(cluster: string, topic: string) {
         body,
       }),
     onSuccess: () => void client.invalidateQueries({ queryKey: ['cluster', cluster] }),
+  })
+}
+
+export interface Resend {
+  messages: { partition: number; offset: number }[]
+  /** Empty for the topic that each message came from. */
+  to: string
+}
+
+export interface ResendResult {
+  targets: { topic: string; messages: number }[]
+  notSent: { partition: number; offset: number; reason: string }[]
+  removedHeaders: string[]
+}
+
+export const resendPreviewQuery = (cluster: string, topic: string, body: Resend) =>
+  queryOptions({
+    queryKey: ['cluster', cluster, 'resend', topic, body],
+    queryFn: ({ signal }) =>
+      api<ResendResult>(`${messagesPath(cluster, topic)}/resend/preview`, { method: 'POST', body, signal }),
+    // Always checked again, because topics can change.
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
+
+export function useResend(cluster: string, topic: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: Resend) => api<ResendResult>(`${messagesPath(cluster, topic)}/resend`, { method: 'POST', body }),
+    // The messages on screen stay the same, so they are not read again.
+    onSuccess: () =>
+      void client.invalidateQueries({
+        predicate: ({ queryKey: [scope, id, kind] }) =>
+          scope === 'cluster' && id === cluster && kind !== 'messages' && kind !== 'resend',
+      }),
   })
 }
 
