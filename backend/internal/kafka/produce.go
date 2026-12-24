@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"time"
 
+	"github.com/twmb/franz-go/pkg/kadm"
 	"github.com/twmb/franz-go/pkg/kerr"
 	"github.com/twmb/franz-go/pkg/kgo"
 )
@@ -90,6 +91,36 @@ func (c *Client) producer() (*kgo.Client, error) {
 	return prod, nil
 }
 
+// learnPartitions makes sure that the producer knows partitions that were added
+// to a topic it has used before. By itself it would notice them minutes later,
+// and until then send keys to other partitions than new producers do.
+func learnPartitions(ctx context.Context, prod *kgo.Client, t kadm.TopicDetail) error {
+	unknown := func() bool {
+		used, missing := false, false
+		for id, p := range t.Partitions {
+			leader, _, _ := prod.PartitionLeader(t.Topic, id)
+			used = used || leader >= 0
+			missing = missing || leader < 0 && p.Leader >= 0
+		}
+		// A topic it has not used yet is looked up when sending.
+		return used && missing
+	}
+	if !unknown() {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	for unknown() {
+		prod.ForceMetadataRefresh()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	return nil
+}
+
 // ErrInternalTopic is returned for a message to a topic that Kafka uses itself.
 var ErrInternalTopic = errors.New("internal topic")
 
@@ -110,6 +141,9 @@ func (c *Client) Produce(ctx context.Context, topic string, m Outgoing) (Sent, e
 	}
 	prod, err := c.producer()
 	if err != nil {
+		return Sent{}, err
+	}
+	if err := learnPartitions(ctx, prod, t); err != nil {
 		return Sent{}, err
 	}
 	r := &kgo.Record{Topic: topic, Key: m.Key, Value: m.Value, Context: ctx}
