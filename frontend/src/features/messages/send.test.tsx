@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { App } from '@/app'
-import { cluster, startServer, topicDetails } from '@/test-server'
+import { cluster, message, messagePage, startServer, topicDetails } from '@/test-server'
 import { readValue } from './send-message'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -101,4 +101,81 @@ test('offers no sending on read-only clusters and internal topics', async () => 
   open('/c/c1/topics/__consumer_offsets')
   await screen.findByText(/Internal topic/)
   expect(screen.queryByRole('button', { name: 'Send message' })).toBeNull()
+})
+
+const browse = (m: ReturnType<typeof message>) => ({ 'GET /clusters/c1/topics/orders/messages?': { body: messagePage([m]) } })
+const binary = (base64: string) => ({ base64, size: 3, truncated: false })
+
+async function openPanel() {
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: /^Open message/ }))
+  return { user, panel: within(await screen.findByRole('dialog', { name: 'Message' })) }
+}
+
+test('copies a message exactly, also binary, null and empty parts', async () => {
+  const value = '{"id":9007199254740993}'
+  const original = message(7, value, {
+    partition: 1,
+    key: binary('AAH/'),
+    headers: [
+      { key: 'trace', value: binary('/wAB') },
+      { key: 'none', value: null },
+      { key: 'empty', value: { text: '', size: 0, truncated: false } },
+    ],
+  })
+  const requests = startServer([cluster({ name: 'Prod' })], { ...twoPartitions, ...browse(original), ...sent })
+  open('/c/c1/messages/orders')
+  const { user, panel } = await openPanel()
+  await user.click(panel.getByRole('button', { name: 'Copy to new message' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Send message' }))
+  dialog.getByText('Prod')
+  dialog.getByText(/Copied from partition 1/)
+  dialog.getByText('Binary, shown as Base64.')
+  expect(dialog.getByLabelText<HTMLSelectElement>('Value format').value).toBe('json')
+  expect(document.activeElement).toBe(dialog.getByLabelText('Key'))
+  await user.click(dialog.getByRole('button', { name: 'Send message' }))
+  await dialog.findByText(/Sent to partition/)
+  expect(requests.findLast((r) => r.route.startsWith('POST'))!.body).toEqual({
+    partition: null,
+    key: { base64: 'AAH/' },
+    value: { text: value },
+    headers: [
+      { key: 'trace', value: { base64: '/wAB' } },
+      { key: 'none', value: null },
+      { key: 'empty', value: { text: '' } },
+    ],
+  })
+})
+
+test('checks a changed binary key, and typing over it starts as text', async () => {
+  const requests = startServer([cluster()], { ...browse(message(7, 'x', { key: binary('AAH/') })), ...sent })
+  open('/c/c1/messages/orders')
+  const { user, panel } = await openPanel()
+  await user.click(panel.getByRole('button', { name: 'Copy to new message' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Send message' }))
+  const key = dialog.getByLabelText('Key')
+  await user.type(key, '!')
+  await user.click(dialog.getByRole('button', { name: 'Send message' }))
+  dialog.getByText('This is not valid base64.')
+  expect(requests.some((r) => r.route.startsWith('POST'))).toBe(false)
+  await user.clear(key)
+  // J and K move between messages in the panel, but not from here.
+  await user.type(key, 'jk')
+  await user.click(dialog.getByRole('button', { name: 'Send message' }))
+  await dialog.findByText(/Sent to partition/)
+  expect(requests.findLast((r) => r.route.startsWith('POST'))!.body.key).toEqual({ text: 'jk' })
+})
+
+test('does not copy on read-only clusters, or messages that are cut off', async () => {
+  startServer([cluster({ readOnly: true })], browse(message(7, 'x')))
+  const { unmount } = open('/c/c1/messages/orders')
+  const { panel } = await openPanel()
+  expect(panel.queryByRole('button', { name: 'Copy to new message' })).toBeNull()
+  unmount()
+  vi.unstubAllGlobals()
+  const cut = message(7, '', { value: { text: 'start', size: 9_000_000, truncated: true } })
+  startServer([cluster()], { ...browse(cut), 'GET /clusters/c1/topics/orders/messages/0/7': { body: cut } })
+  open('/c/c1/messages/orders')
+  const second = await openPanel()
+  expect((await second.panel.findByRole<HTMLButtonElement>('button', { name: 'Copy to new message' })).disabled).toBe(true)
 })

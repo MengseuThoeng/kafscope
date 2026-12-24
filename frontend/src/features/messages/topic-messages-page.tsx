@@ -4,16 +4,17 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { QueryError } from '@/components/query-error'
 import { Tab, Tabs } from '@/components/tabs'
 import { Button } from '@/components/ui/button'
+import type { Cluster } from '@/features/clusters/api'
 import { ClusterPage } from '@/features/clusters/cluster-page'
 import { clusterPath } from '@/features/clusters/current-cluster'
 import { topicQuery } from '@/features/topics/api'
 import { formatNumber, plural } from '@/lib/format'
-import { messagesQuery, type MessagePage } from './api'
+import { messagesQuery, type Message, type MessagePage } from './api'
 import { BrowseForm, readDraft, toParams } from './browse-form'
 import { LiveTail } from './live-view'
 import { MessagePanel } from './message-panel'
 import { MessageTable, idOf } from './message-table'
-import { SendMessageButton } from './send-message'
+import { SendMessageButton, SendMessageDialog } from './send-message'
 
 export function TopicMessagesPage() {
   const { topic = '' } = useParams()
@@ -30,26 +31,46 @@ export function TopicMessagesPage() {
         </>
       )}
     >
-      {(cluster) => <Messages key={`${cluster.id}/${topic}`} clusterId={cluster.id} topic={topic} />}
+      {(cluster) => <Messages key={`${cluster.id}/${topic}`} cluster={cluster} topic={topic} />}
     </ClusterPage>
   )
 }
 
-function Messages({ clusterId, topic }: { clusterId: string; topic: string }) {
+function Messages({ cluster, topic }: { cluster: Cluster; topic: string }) {
   const [params] = useSearchParams()
   const live = params.get('mode') === 'live'
+  const details = useQuery({ ...topicQuery(cluster.id, topic), refetchInterval: false })
+  // Kept here, not in the panel: a busy live view drops old messages, which closes their panel.
+  const [copied, setCopied] = useState<Message>()
+  const writable = !cluster.readOnly && details.data && !details.data.internal
+  const view = { clusterId: cluster.id, topic, onCopy: writable ? setCopied : undefined }
   return (
     <>
       <Tabs label="Messages">
         <Tab to="?" label="Browse" active={!live} />
         <Tab to="?mode=live" label="Live" active={live} />
       </Tabs>
-      {live ? <LiveTail clusterId={clusterId} topic={topic} /> : <Browser clusterId={clusterId} topic={topic} />}
+      {live ? <LiveTail {...view} /> : <Browser {...view} />}
+      {copied && details.data && (
+        <SendMessageDialog
+          clusterId={cluster.id}
+          topic={topic}
+          partitions={details.data.partitionList.map((p) => p.id)}
+          from={copied}
+          onClose={() => setCopied(undefined)}
+        />
+      )}
     </>
   )
 }
 
-function Browser({ clusterId, topic }: { clusterId: string; topic: string }) {
+interface BrowserProps {
+  clusterId: string
+  topic: string
+  onCopy?: (message: Message) => void
+}
+
+function Browser({ clusterId, topic, onCopy }: BrowserProps) {
   const client = useQueryClient()
   const [params, setParams] = useSearchParams()
   const query = toParams(readDraft(params))
@@ -118,6 +139,7 @@ function Browser({ clusterId, topic }: { clusterId: string; topic: string }) {
           message={current}
           onPrevious={previous && (() => setSelected(idOf(previous)))}
           onNext={next && (() => setSelected(idOf(next)))}
+          onCopy={onCopy}
           onClose={() => setSelected(undefined)}
         />
       )}

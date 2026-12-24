@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, ChevronUp, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, CopyPlus, X } from 'lucide-react'
 import { Dialog } from 'radix-ui'
 import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { Fact, Facts } from '@/components/facts'
@@ -15,14 +15,19 @@ interface Props {
   /** Left out at the first and last message. */
   onPrevious?: () => void
   onNext?: () => void
+  /** Gets the complete message. Left out where Kafscope can't write. */
+  onCopy?: (message: Message) => void
   onClose: () => void
 }
 
+const isCut = (m: Message) => [m.key, m.value, ...m.headers.map((h) => h.value)].some((d) => d?.truncated)
+
 /** Shows one message next to the list, which stays usable. */
-export function MessagePanel({ clusterId, topic, message, onPrevious, onNext, onClose }: Props) {
-  const cut = [message.key, message.value, ...message.headers.map((h) => h.value)].some((d) => d?.truncated)
+export function MessagePanel({ clusterId, topic, message, onPrevious, onNext, onCopy, onClose }: Props) {
+  const cut = isCut(message)
   const full = useQuery({ ...messageQuery(clusterId, topic, message), enabled: cut })
   const m = (cut && full.data) || message
+  const incomplete = isCut(m)
 
   const panel = useRef<HTMLDivElement>(null)
   const id = `${message.partition}/${message.offset}`
@@ -50,6 +55,19 @@ export function MessagePanel({ clusterId, topic, message, onPrevious, onNext, on
         >
           <div className="flex h-14 shrink-0 items-center gap-1 border-b pr-3 pl-5">
             <Dialog.Title className="mr-auto text-base font-semibold">Message</Dialog.Title>
+            {onCopy && (
+              <Button
+                variant="outline"
+                className="mr-1 max-sm:w-8 max-sm:px-0"
+                // A part of a message must not be sent as if it was all of it.
+                disabled={incomplete}
+                title={incomplete ? 'Only complete messages can be copied' : undefined}
+                onClick={() => onCopy(m)}
+              >
+                <CopyPlus />
+                <span className="max-sm:sr-only">Copy to new message</span>
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon"

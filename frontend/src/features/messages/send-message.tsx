@@ -6,12 +6,13 @@ import { Button } from '@/components/ui/button'
 import { FormDialog } from '@/components/ui/dialog'
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/field'
 import type { Cluster } from '@/features/clusters/api'
+import { CurrentCluster } from '@/features/clusters/cluster-label'
 import { clusterPath } from '@/features/clusters/current-cluster'
 import { topicQuery } from '@/features/topics/api'
 import { ApiError } from '@/lib/api'
 import { formatNumber } from '@/lib/format'
 import { formatJson } from '@/lib/json'
-import { useSendMessage, type OutData, type Sent } from './api'
+import { useSendMessage, type Data, type Message, type OutData, type Sent } from './api'
 
 type Format = 'text' | 'json' | 'base64'
 
@@ -54,53 +55,96 @@ export function readValue(text: string, format: Format): { data: OutData } | { e
   return { data: { text } }
 }
 
+/**
+ * A key or header value in its input. Text can't tell binary data, null and an
+ * empty value apart, and a copied message must keep the difference.
+ */
+interface Part {
+  text: string
+  kind: 'text' | 'base64' | 'null'
+}
+
+function toPart(data: Data | null): Part {
+  if (!data) return { text: '', kind: 'null' }
+  return data.text === undefined ? { text: data.base64 ?? '', kind: 'base64' } : { text: data.text, kind: 'text' }
+}
+
+function readPart({ text, kind }: Part): { data: OutData } | { error: string } {
+  return kind === 'null' ? { data: null } : readValue(text, kind)
+}
+
+/** Binary data stays binary while it is edited. An emptied input starts over. */
+const retype = (part: Part, text: string, whenEmpty: Part['kind']): Part => ({
+  text,
+  kind: text === '' ? whenEmpty : part.kind === 'base64' ? 'base64' : 'text',
+})
+
+function startValue(m: Message | undefined): { format: Format; value: string } {
+  const text = m?.value?.text
+  if (m?.value && text === undefined) return { format: 'base64', value: m.value.base64 ?? '' }
+  // More than one token means an object or a list, not just a number.
+  return { format: (formatJson(text ?? '')?.length ?? 0) > 1 ? 'json' : 'text', value: text ?? '' }
+}
+
 interface Props {
   clusterId: string
   topic: string
   partitions: number[]
+  /** Fills the form with a copy of this message, which must be complete. */
+  from?: Message
   onClose: () => void
 }
 
 /** The form stays filled after sending, so that similar messages are quick to send. */
-export function SendMessageDialog({ clusterId, topic, partitions, onClose }: Props) {
+export function SendMessageDialog({ clusterId, topic, partitions, from, onClose }: Props) {
   const send = useSendMessage(clusterId, topic)
   const [partition, setPartition] = useState('')
-  const [key, setKey] = useState('')
-  const [format, setFormat] = useState<Format>('text')
-  const [value, setValue] = useState('')
-  const [noValue, setNoValue] = useState(false)
-  const [headers, setHeaders] = useState<{ key: string; value: string }[]>([])
-  const [valueError, setValueError] = useState<string>()
+  const [key, setKey] = useState<Part>(() => toPart(from?.key ?? null))
+  const [format, setFormat] = useState<Format>(() => startValue(from).format)
+  const [value, setValue] = useState(() => startValue(from).value)
+  const [noValue, setNoValue] = useState(from?.value === null)
+  const [headers, setHeaders] = useState(() => from?.headers.map((h) => ({ key: h.key, value: toPart(h.value) })) ?? [])
+  // Copied headers must not take the focus, only added ones.
+  const [added, setAdded] = useState(false)
+  /** What is wrong with the input, by field as the server names them. */
+  const [invalid, setInvalid] = useState<Record<string, string>>({})
   const [sent, setSent] = useState<Sent>()
 
   const error = send.error
   const field = error instanceof ApiError ? error.field : undefined
-  const errorFor = (f: string) => (field === f ? error?.message : undefined)
+  const errorFor = (f: string) => invalid[f] ?? (field === f ? error?.message : undefined)
+  const headerError = Object.entries(invalid).find(([f]) => f.startsWith('headers.'))?.[1] ??
+    (field?.startsWith('headers.') ? error?.message : undefined)
   const shownByField = field === 'partition' || field === 'key' || field === 'value' || field?.startsWith('headers.')
 
   const submit = (e: SubmitEvent) => {
     e.preventDefault()
-    const read = noValue ? { data: null } : readValue(value, format)
-    setValueError('error' in read ? read.error : undefined)
-    if ('error' in read) return
+    const errors: Record<string, string> = {}
+    const read = (f: string, r: ReturnType<typeof readPart>) => {
+      if ('data' in r) return r.data
+      errors[f] = r.error
+      return null
+    }
+    const body = {
+      partition: partition === '' ? null : Number(partition),
+      key: read('key', readPart(key)),
+      value: noValue ? null : read('value', readValue(value, format)),
+      headers: headers.map((h, i) => ({ key: h.key, value: read(`headers.${i}.value`, readPart(h.value)) })),
+    }
+    setInvalid(errors)
+    if (Object.keys(errors).length > 0) return
     setSent(undefined)
-    send.mutate(
-      {
-        partition: partition === '' ? null : Number(partition),
-        key: key === '' ? null : { text: key },
-        value: read.data,
-        headers: headers.map((h) => ({ key: h.key, value: { text: h.value } })),
-      },
-      { onSuccess: setSent },
-    )
+    send.mutate(body, { onSuccess: setSent })
   }
   const tidy = () => {
     const tokens = formatJson(value)
     if (tokens) setValue(tokens.map((t) => t.text).join(''))
-    else setValueError('This is not valid JSON, so it can’t be formatted.')
+    else setInvalid({ value: 'This is not valid JSON, so it can’t be formatted.' })
   }
-  const setHeader = (i: number, change: Partial<{ key: string; value: string }>) =>
+  const setHeader = (i: number, change: Partial<(typeof headers)[number]>) => {
     setHeaders(headers.map((h, j) => (j === i ? { ...h, ...change } : h)))
+    setInvalid({})
+  }
 
   return (
     <FormDialog title="Send message" onClose={onClose}>
@@ -114,11 +158,28 @@ export function SendMessageDialog({ clusterId, topic, partitions, onClose }: Pro
       >
         <div className="space-y-4 overflow-y-auto p-5">
           <p className="leading-relaxed text-muted-foreground">
-            To <span className="font-mono text-[13px] break-all text-foreground">{topic}</span>. Kafka stores it on
-            every in-sync copy before this says it was sent.
+            To <span className="font-mono text-[13px] break-all text-foreground">{topic}</span> on{' '}
+            <CurrentCluster />. Kafka stores it on every in-sync copy before this says it was sent.
           </p>
+          {from && (
+            <p className="leading-relaxed text-muted-foreground">
+              Copied from partition {from.partition}, offset{' '}
+              <span className="font-mono text-[13px]">{from.offset}</span>. Sending adds a new message and leaves that
+              one as it is.
+            </p>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Key" hint="Leave empty for none." error={errorFor('key')}>
+            <Field
+              label="Key"
+              hint={
+                key.kind === 'base64'
+                  ? 'Binary, shown as Base64.'
+                  : key.kind === 'text' && key.text === ''
+                    ? 'Sends an empty key, as in the copied message.'
+                    : 'Leave empty for none.'
+              }
+              error={errorFor('key')}
+            >
               {(control) => (
                 <Input
                   {...control}
@@ -126,8 +187,11 @@ export function SendMessageDialog({ clusterId, topic, partitions, onClose }: Pro
                   autoComplete="off"
                   spellCheck={false}
                   className="font-mono text-[13px]"
-                  value={key}
-                  onChange={(e) => setKey(e.target.value)}
+                  value={key.text}
+                  onChange={(e) => {
+                    setKey(retype(key, e.target.value, 'null'))
+                    setInvalid({})
+                  }}
                 />
               )}
             </Field>
@@ -149,7 +213,7 @@ export function SendMessageDialog({ clusterId, topic, partitions, onClose }: Pro
             </Field>
           </div>
 
-          <Field label="Value" error={valueError ?? errorFor('value')}>
+          <Field label="Value" error={errorFor('value')}>
             {(control) => (
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -160,7 +224,7 @@ export function SendMessageDialog({ clusterId, topic, partitions, onClose }: Pro
                     value={format}
                     onChange={(e) => {
                       setFormat(e.target.value as Format)
-                      setValueError(undefined)
+                      setInvalid({})
                     }}
                   >
                     <option value="text">Text</option>
@@ -190,7 +254,7 @@ export function SendMessageDialog({ clusterId, topic, partitions, onClose }: Pro
                     value={value}
                     onChange={(e) => {
                       setValue(e.target.value)
-                      setValueError(undefined)
+                      setInvalid({})
                     }}
                   />
                 )}
@@ -204,8 +268,8 @@ export function SendMessageDialog({ clusterId, topic, partitions, onClose }: Pro
               {headers.map((h, i) => (
                 <div key={i} className="flex items-start gap-2">
                   <Input
-                    // Rows only appear through "Add header", so typing can start right away.
-                    autoFocus
+                    // After "Add header", typing can start right away.
+                    autoFocus={added}
                     aria-label={`Header ${i + 1} name`}
                     aria-invalid={field === `headers.${i}.key` || undefined}
                     placeholder="Name"
@@ -215,12 +279,13 @@ export function SendMessageDialog({ clusterId, topic, partitions, onClose }: Pro
                     onChange={(e) => setHeader(i, { key: e.target.value })}
                   />
                   <Input
-                    aria-label={`Header ${i + 1} value`}
-                    placeholder="Value"
+                    aria-label={`Header ${i + 1} value${h.value.kind === 'base64' ? ', as Base64' : ''}`}
+                    aria-invalid={!!errorFor(`headers.${i}.value`) || undefined}
+                    placeholder={h.value.kind === 'null' ? 'null' : 'Value'}
                     spellCheck={false}
                     className="font-mono text-[13px] placeholder:font-sans"
-                    value={h.value}
-                    onChange={(e) => setHeader(i, { value: e.target.value })}
+                    value={h.value.text}
+                    onChange={(e) => setHeader(i, { value: retype(h.value, e.target.value, 'text') })}
                   />
                   <Button
                     variant="ghost"
@@ -232,8 +297,20 @@ export function SendMessageDialog({ clusterId, topic, partitions, onClose }: Pro
                   </Button>
                 </div>
               ))}
-              {field?.startsWith('headers.') && <p className="text-xs text-destructive">{error?.message}</p>}
-              <Button variant="ghost" onClick={() => setHeaders([...headers, { key: '', value: '' }])}>
+              {headers.some((h) => h.value.kind === 'base64') && (
+                <p className="text-xs text-muted-foreground">
+                  Binary header values are shown as Base64:{' '}
+                  {headers.filter((h) => h.value.kind === 'base64').map((h) => h.key).join(', ')}
+                </p>
+              )}
+              {headerError && <p className="text-xs text-destructive">{headerError}</p>}
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setAdded(true)
+                  setHeaders([...headers, { key: '', value: { text: '', kind: 'text' } }])
+                }}
+              >
                 <Plus />
                 Add header
               </Button>

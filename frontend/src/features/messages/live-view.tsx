@@ -7,12 +7,13 @@ import { Input, Select } from '@/components/ui/field'
 import { StatusDot, type Tone } from '@/components/ui/status-dot'
 import { topicQuery } from '@/features/topics/api'
 import { formatNumber, plural } from '@/lib/format'
+import type { Message } from './api'
 import { useLiveTail, maxRows, type TailStatus } from './live-tail'
 import { MessagePanel } from './message-panel'
 import { MessageTable, idOf } from './message-table'
 
 /** Search and partition live in the address, like in Browse. */
-export function LiveTail({ clusterId, topic }: { clusterId: string; topic: string }) {
+export function LiveTail({ clusterId, topic, onCopy }: { clusterId: string; topic: string; onCopy?: (m: Message) => void }) {
   const [params, setParams] = useSearchParams()
   const search = params.get('search') ?? ''
   const partition = params.get('partition') ?? ''
@@ -142,6 +143,7 @@ export function LiveTail({ clusterId, topic }: { clusterId: string; topic: strin
           message={current}
           onPrevious={previous && (() => setSelected(idOf(previous)))}
           onNext={next && (() => setSelected(idOf(next)))}
+          onCopy={onCopy}
           onClose={() => setSelected(undefined)}
         />
       )}
