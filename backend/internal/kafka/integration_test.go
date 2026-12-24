@@ -276,6 +276,29 @@ func testTopics(t *testing.T, server func(string) string) {
 		t.Errorf("%d messages are left", n)
 	}
 
+	send := func(partition int32) Sent {
+		t.Helper()
+		sent, err := cl.Produce(ctx, "orders", Outgoing{Partition: &partition})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sent
+	}
+	send(0) // from here on the producer knows the topic with 3 partitions
+	if err := cl.SetPartitions(ctx, "orders", 2); !errors.Is(err, kerr.InvalidPartitions) {
+		t.Errorf("got %v", err)
+	}
+	if err := cl.SetPartitions(ctx, "orders", 5); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the new partitions", func() bool {
+		d, err := cl.Topic(ctx, "orders")
+		return err == nil && len(d.PartitionList) == 5 && d.Offline == 0 && d.PartitionList[4].End != nil
+	})
+	if sent := send(4); sent.Partition != 4 || sent.Offset != 0 {
+		t.Errorf("got %+v", sent)
+	}
+
 	if err := cl.DeleteTopic(ctx, "orders"); err != nil {
 		t.Fatal(err)
 	}

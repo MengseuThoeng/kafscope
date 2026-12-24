@@ -141,6 +141,18 @@ func topicRoutes(r chi.Router, s *service.Topics) {
 		removed, err := s.Purge(r.Context(), id, topic, req.Confirm)
 		return map[string]int64{"removed": removed}, err
 	}))
+	r.Post("/{id}/topics/{topic}/partitions", handle(http.StatusNoContent, func(r *http.Request) (any, error) {
+		id, topic := ids(r)
+		var req struct {
+			// Total is the new number of partitions, not how many to add, so
+			// that sending a request twice does no harm.
+			Total int `json:"total"`
+		}
+		if err := readJSON(r, &req); err != nil {
+			return nil, err
+		}
+		return nil, s.SetPartitions(r.Context(), id, topic, req.Total)
+	}))
 	r.Get("/{id}/topics/{topic}/configs", handle(http.StatusOK, func(r *http.Request) (any, error) {
 		id, topic := ids(r)
 		configs, err := s.Configs(r.Context(), id, topic)

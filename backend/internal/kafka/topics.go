@@ -195,6 +195,16 @@ func (c *Client) DeleteTopic(ctx context.Context, name string) error {
 	return withMessage(cmp.Or(resp.Err, err), resp.ErrMessage)
 }
 
+// SetPartitions raises the number of partitions to total. Kafka can't lower it.
+func (c *Client) SetPartitions(ctx context.Context, name string, total int) error {
+	resps, err := c.adm.UpdatePartitions(ctx, total, name)
+	if err != nil {
+		return err
+	}
+	resp := resps[name]
+	return withMessage(resp.Err, resp.ErrMessage)
+}
+
 // AlterTopicConfigs changes the settings in set, and returns those in reset to
 // the default of the cluster. Other settings stay as they are.
 func (c *Client) AlterTopicConfigs(ctx context.Context, name string, set map[string]string, reset []string) error {

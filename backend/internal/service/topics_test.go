@@ -105,8 +105,9 @@ func TestReadOnlyRejectsEveryWrite(t *testing.T) {
 		"create": func(ctx context.Context) error {
 			return s.Create(ctx, c.ID, kafka.NewTopic{Name: "x", Partitions: 1, Replication: 1})
 		},
-		"delete": func(ctx context.Context) error { return s.Delete(ctx, c.ID, "orders", "orders") },
-		"purge":  func(ctx context.Context) error { _, err := s.Purge(ctx, c.ID, "orders", "orders"); return err },
+		"delete":     func(ctx context.Context) error { return s.Delete(ctx, c.ID, "orders", "orders") },
+		"purge":      func(ctx context.Context) error { _, err := s.Purge(ctx, c.ID, "orders", "orders"); return err },
+		"partitions": func(ctx context.Context) error { return s.SetPartitions(ctx, c.ID, "orders", 5) },
 		"alter": func(ctx context.Context) error {
 			return s.Alter(ctx, c.ID, "orders", map[string]string{"retention.ms": "1"}, nil)
 		},

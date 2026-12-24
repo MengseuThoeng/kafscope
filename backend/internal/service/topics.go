@@ -171,6 +171,37 @@ func (s *Topics) Purge(ctx context.Context, id, topic, confirm string) (int64, e
 	return removed, err
 }
 
+// SetPartitions raises the number of partitions of a topic to total.
+func (s *Topics) SetPartitions(ctx context.Context, id, topic string, total int) error {
+	return s.conns.write(ctx, id, func(ctx context.Context, cl *kafka.Client) error {
+		t, err := cl.Topic(ctx, topic)
+		switch {
+		case err != nil:
+			return topicError(topic, err)
+		case t.Internal:
+			return &Error{Code: CodeInvalid, Message: "Kafka needs its internal topics as they are, so Kafscope does not add partitions to them."}
+		case total <= t.Partitions:
+			return &Error{Code: CodeInvalid, Field: "total", Message: fmt.Sprintf("The topic already has %d. Use a higher number, because Kafka can't remove partitions.", t.Partitions)}
+		case total > maxPartitions:
+			return &Error{Code: CodeInvalid, Field: "total", Message: fmt.Sprintf("Use %d or less.", maxPartitions)}
+		}
+		err = cl.SetPartitions(ctx, topic, total)
+		if errors.Is(err, kerr.InvalidPartitions) {
+			return &Error{Code: CodeInvalid, Field: "total", Message: kafka.Explain(err)}
+		}
+		if err != nil {
+			return topicError(topic, err)
+		}
+		await(ctx, func(ctx context.Context) bool {
+			now, err := cl.Topic(ctx, topic)
+			return err == nil && now.Partitions >= total && !slices.ContainsFunc(now.PartitionList[t.Partitions:], func(p kafka.Partition) bool {
+				return p.Leader < 0 || p.End == nil
+			})
+		})
+		return nil
+	})
+}
+
 // Alter changes the settings in set, and returns those in reset to the default.
 func (s *Topics) Alter(ctx context.Context, id, topic string, set map[string]string, reset []string) error {
 	return s.conns.write(ctx, id, func(ctx context.Context, cl *kafka.Client) error {
