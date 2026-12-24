@@ -33,6 +33,7 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - Consumer groups (`internal/kafka/groups.go`) get their lag from `kadm.Lag`, which covers both the classic and the newer consumer protocol. `service.Groups` caches the list per cluster for 5 seconds and clears it after every change.
 - Kafka only changes the offsets of a group without members. A reset is previewed first (`/reset/preview`), every new offset lies between the first and next offset of its partition, and the server checks the typed group name.
 - Sending (`internal/kafka/produce.go`) uses one producer per cluster, started on first use and closed with its client. Keys pick the partition as Kafka's Java producer does, acks are from all in-sync replicas, and it never creates topics or writes to internal ones.
+- `learnPartitions` refreshes the producer when a topic got more partitions. Without it, keys would go to the wrong partition for minutes.
 - Brokers confirm changes before they apply them. Wait with `await` in `internal/service/topics.go`, so the next page load shows the change.
 - All API paths start with `/api/v1`. Errors are always `{"error":{"code","message"}}`, with a message a user can act on.
 
@@ -91,6 +92,7 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] 8 Release: docs, CI, published image
 - [x] 9 Copy a message into a new one, cluster colors, read-only badge
 - [x] 10 Search by field, export to JSON and CSV
-- [ ] 11 Add partitions, then release 0.2
+- [x] 11 Add partitions
+- [ ] Release 0.2
 
 Later, in this order: Schema Registry (0.3), a dead letter queue tool, Kafka Connect (0.4). Also keep the design open for: login + RBAC + audit log, ACLs, lag history and alerting.

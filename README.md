@@ -8,7 +8,7 @@ Kafscope — a UI for Apache Kafka. Open source, one small binary, and built to 
 
 - **Clusters**: connect with SASL and TLS, test a connection step by step with errors that say what to fix, mark clusters read-only, and give production its own color.
 - **Brokers**: health, the controller, disk use, and partitions that are offline or out of sync.
-- **Topics**: search, create, change settings, purge and delete.
+- **Topics**: search, create, change settings, add partitions, purge and delete.
 - **Messages**: browse by time or offset, search the text or by field, export to JSON or CSV, read JSON with exact 64-bit numbers, and watch new messages arrive live.
 - **Consumer groups**: lag by partition, members, and resetting offsets with a preview of every change.
 - **Send messages** with a key, headers and a chosen partition, or copy an existing message into a new one.

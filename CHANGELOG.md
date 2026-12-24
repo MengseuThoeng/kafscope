@@ -9,7 +9,9 @@ Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor v
 - Read-only clusters show a clear badge next to the page title.
 - **Search by field**, in Browse and Live: `status = paid and customer.id = 7`. It reads JSON values and keys, plain keys, and headers.
 - **Export** what you browse to JSON or CSV, up to 10,000 whole messages at a time. In CSV files, text that a spreadsheet would run as a formula gets a `'` in front.
+- **Add partitions** to a topic, with a warning about messages that have keys.
 - Searching live messages with capital letters works.
+- Sending a message uses partitions that were just added, also by other tools.
 
 ## 0.1.1 - 2026-12-24
 
