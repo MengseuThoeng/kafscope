@@ -9,7 +9,7 @@ Kafscope — a UI for Apache Kafka. Open source, one small binary, and built to 
 - **Clusters**: connect with SASL and TLS, test a connection step by step with errors that say what to fix, mark clusters read-only, and give production its own color.
 - **Brokers**: health, the controller, disk use, and partitions that are offline or out of sync.
 - **Topics**: search, create, change settings, purge and delete.
-- **Messages**: browse by time or offset with search, read JSON with exact 64-bit numbers, and watch new messages arrive live.
+- **Messages**: browse by time or offset, search the text or by field, export to JSON or CSV, read JSON with exact 64-bit numbers, and watch new messages arrive live.
 - **Consumer groups**: lag by partition, members, and resetting offsets with a preview of every change.
 - **Send messages** with a key, headers and a chosen partition, or copy an existing message into a new one.
 
@@ -58,6 +58,23 @@ Open http://localhost:8080. This also starts a local Kafka with sample topics (`
 | Your computer | `localhost:29092` |
 
 Stop it with `docker compose down`. Add `-v` to also delete the Kafka data and your saved clusters.
+
+## Search by field
+
+In the **Where** box of a topic's messages, write conditions and join them with `and`:
+
+| Example | Finds messages where |
+|---|---|
+| `status = paid` | the JSON value has this `status`. Capital letters matter |
+| `customer.id = 7 and total > 100` | both are true, with fields inside other fields |
+| `items.sku = book` | any entry of the list matches. `items.0.sku` is only the first |
+| `key = order-5`, `key.id = 5` | the key, or a field of a JSON key, matches |
+| `headers.source contains web` | the header contains this text. `contains` ignores capital letters |
+| `value = null` | there is no value |
+| `name = "Tom and Jerry"` | the value has `and` in it, so it needs quotes |
+| `"order.id" = 3`, `value.key = a` | the field has a dot in its name, or is called `key`, `value` or `headers` |
+
+You can compare with `=`, `!=`, `>`, `>=`, `<`, `<=` and `contains`. Only messages that have the field are found, also with `!=`.
 
 ## Connect your own clusters
 

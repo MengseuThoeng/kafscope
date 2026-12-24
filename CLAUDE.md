@@ -26,6 +26,8 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - `service.cache` keeps cluster state for 5 seconds and lets simultaneous requests share one load.
 - In KRaft clusters the controller in the metadata is a random broker. Ask the quorum instead (`quorumLeader`).
 - Browsing (`internal/kafka/messages.go`) sends plain fetch requests, not a consumer: those say how far they read, so gaps from compaction or transactions can't hang it. It merges all partitions by time and involves no consumer group.
+- Search and field conditions (`internal/kafka/filter.go`) are one `matcher`, shared by Browse, live tail and export. Its parse errors are shown to the user as they are.
+- An export (`internal/api/export.go`) is one Browse with `Full` set: up to 10,000 whole messages and 100 MB, at most 2 at a time. The `Kafscope-` response headers say why it stopped.
 - Live tail (`internal/kafka/tail.go`) reads each leader in its own loop on its own connections, and streams over SSE whose event IDs resume it. At most 20 are open, and a browser gets at most 2,000 messages a second.
 - Never cancel a fetch that Kafka is holding open: the client then closes the connection, and other requests on it fail. `fetchOnce` lets sent requests finish.
 - Consumer groups (`internal/kafka/groups.go`) get their lag from `kadm.Lag`, which covers both the classic and the newer consumer protocol. `service.Groups` caches the list per cluster for 5 seconds and clears it after every change.
@@ -36,7 +38,7 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 
 ## Rules that must hold
 
-- Never scan a topic without limits. Browse: 100 messages by default, 1,000 max, at most 50,000 records or 15 seconds per scan. Everything stops when the request is cancelled.
+- Never scan a topic without limits. Browse: 100 messages by default, 1,000 max, at most 50,000 records or 15 seconds per scan. An export may return 10,000 messages within the same scan limits. Everything stops when the request is cancelled.
 - Deleting or purging a topic and resetting offsets need the typed name. The server checks it, not just the UI.
 - Read-only clusters reject every write on the server.
 - Never return or log cluster passwords. Store them encrypted. A saved password is only reused if the servers and their security did not change (`resolve` in `internal/service/clusters.go`).
@@ -88,7 +90,7 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] 7 Produce message
 - [x] 8 Release: docs, CI, published image
 - [x] 9 Copy a message into a new one, cluster colors, read-only badge
-- [ ] 10 Search by field, export to JSON and CSV
+- [x] 10 Search by field, export to JSON and CSV
 - [ ] 11 Add partitions, then release 0.2
 
 Later, in this order: Schema Registry (0.3), a dead letter queue tool, Kafka Connect (0.4). Also keep the design open for: login + RBAC + audit log, ACLs, lag history and alerting.
