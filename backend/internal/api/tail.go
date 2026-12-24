@@ -66,7 +66,7 @@ func (s *sse) comment(text string) error {
 func tailRoutes(r chi.Router, s *service.Messages) {
 	r.Get("/{id}/topics/{topic}/messages/live", func(w http.ResponseWriter, r *http.Request) {
 		params := r.URL.Query()
-		q := service.TailQuery{Search: params.Get("search"), Cursor: r.Header.Get("Last-Event-ID")}
+		q := service.TailQuery{Search: params.Get("search"), Where: params.Get("where"), Cursor: r.Header.Get("Last-Event-ID")}
 		if v := params.Get("partition"); v != "" {
 			n, err := strconv.ParseInt(v, 10, 32)
 			if err != nil {

@@ -85,7 +85,7 @@ func toMessagePage(p service.MessagePage) messagePageResponse {
 }
 
 func messageQuery(params url.Values) (service.MessageQuery, error) {
-	q := service.MessageQuery{From: params.Get("from"), Search: params.Get("search"), Cursor: params.Get("cursor")}
+	q := service.MessageQuery{From: params.Get("from"), Search: params.Get("search"), Where: params.Get("where"), Cursor: params.Get("cursor")}
 	var err error
 	// number reads an optional parameter.
 	number := func(name string, bits int, set func(int64)) {
