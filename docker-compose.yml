@@ -11,6 +11,7 @@ services:
       KAFSCOPE_CLUSTERS_0_NAME: Local
       KAFSCOPE_CLUSTERS_0_BOOTSTRAP_SERVERS: kafka:9092
       KAFSCOPE_CLUSTERS_0_SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      KAFSCOPE_CLUSTERS_0_CONNECT_0_URL: http://connect:8083
     volumes: ["kafscope-data:/data"]
     # Docker Desktop has this name built in, Linux needs it here.
     extra_hosts: ["host.docker.internal:host-gateway"]
@@ -62,6 +63,24 @@ services:
       kafka:
         condition: service_healthy
 
+  # Kafka Connect comes with Kafka, so this needs no other image.
+  connect:
+    image: apache/kafka:4.4.0
+    entrypoint: ["bash", "/connect.sh"]
+    ports: ["127.0.0.1:28083:8083"]
+    environment:
+      BOOTSTRAP: kafka:9092
+      KAFKA_HEAP_OPTS: -Xms64m -Xmx256m
+    volumes: ["./docker/connect.sh:/connect.sh:ro"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -T 2 -qO /dev/null http://localhost:8083/connectors"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
   # Fills an empty cluster with sample topics, then exits.
   seed:
     image: apache/kafka:4.4.0
@@ -71,6 +90,7 @@ services:
     environment:
       BOOTSTRAP: kafka:9092
       REGISTRY: http://schema-registry:8081
+      CONNECT: http://connect:8083
       KAFKA_HEAP_OPTS: -Xms64m -Xmx256m
     volumes: ["./docker/seed.sh:/seed.sh:ro"]
     entrypoint: ["bash", "/seed.sh"]

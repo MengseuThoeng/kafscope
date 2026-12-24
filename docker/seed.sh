@@ -72,6 +72,30 @@ seed_dead_letters() {
   done <<<"$lines" | produce payments.DLT
 }
 
+# Connectors that copy between topics and files inside the Connect container.
+# One fails, because it expects JSON and the keys are plain text.
+seed_connectors() {
+  local have='' file=org.apache.kafka.connect.file
+  for _ in $(seq 1 60); do
+    have=$(wget -T 3 -qO- "$CONNECT/connectors" 2>/dev/null) && break
+    sleep 1
+  done
+  if [ -z "$have" ]; then
+    echo "Kafka Connect did not answer, so there are no sample connectors."
+    return
+  fi
+  [ "$have" = '[]' ] || return 0
+
+  add() {
+    wget -T 30 -qO /dev/null --header 'Content-Type: application/json' --post-data "$1" "$CONNECT/connectors" ||
+      echo "Kafka Connect refused a sample connector."
+  }
+  add '{"name":"stores-from-file","config":{"connector.class":"'$file'.FileStreamSourceConnector","tasks.max":"1","file":"/tmp/stores.txt","topic":"stores"}}'
+  add '{"name":"orders-to-file","config":{"connector.class":"'$file'.FileStreamSinkConnector","tasks.max":"2","file":"/tmp/orders.txt","topics":"orders"}}'
+  add '{"name":"payments-to-file","initial_state":"PAUSED","config":{"connector.class":"'$file'.FileStreamSinkConnector","tasks.max":"1","file":"/tmp/payments.txt","topics":"payments"}}'
+  add '{"name":"user-profiles-to-file","config":{"connector.class":"'$file'.FileStreamSinkConnector","tasks.max":"1","file":"/tmp/user-profiles.txt","topics":"user-profiles","key.converter":"org.apache.kafka.connect.json.JsonConverter","key.converter.schemas.enable":"false"}}'
+}
+
 seed_main() {
   create orders 6
   create payments 3
@@ -115,5 +139,8 @@ if ! ./kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --list | grep -qx payment
 fi
 if [ -n "${REGISTRY:-}" ] && ! ./kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --list | grep -qx shipments; then
   seed_shipments
+fi
+if [ -n "${CONNECT:-}" ]; then
+  seed_connectors
 fi
 echo "Sample data is ready."
