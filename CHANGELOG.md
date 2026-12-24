@@ -2,7 +2,7 @@
 
 Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
 
-## Unreleased
+## 0.3.0 - 2026-12-24
 
 - **Schema Registry**: a cluster can have one, set in the cluster form or with `KAFSCOPE_CLUSTERS_<n>_SCHEMA_REGISTRY_URL`. Avro, Protobuf and JSON Schema messages then show up as JSON, also in search, live messages and exports. The original bytes stay available.
 - Data with a zero byte in it now counts as binary, instead of showing invisible characters.

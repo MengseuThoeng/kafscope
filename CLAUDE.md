@@ -99,6 +99,6 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] 11 Add partitions
 - [x] Release 0.2
 - [x] 12 Schema Registry: read Avro, Protobuf and JSON Schema
-- [ ] Release 0.3
+- [x] Release 0.3
 
 Later, in this order: a dead letter queue tool, Kafka Connect (0.4). Also keep the design open for: login + RBAC + audit log, ACLs, lag history and alerting.
