@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"net"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,6 +23,8 @@ type Cluster struct {
 	Color Color
 	TLS   TLS
 	SASL  SASL
+	// SchemaRegistry is optional. It says how to read Avro and Protobuf data.
+	SchemaRegistry SchemaRegistry
 	// Managed clusters come from environment variables and can't be edited in the UI.
 	Managed bool
 }
@@ -56,6 +59,14 @@ type SASL struct {
 	Password  string
 }
 
+// SchemaRegistry is the address of a server with Confluent's API. It uses the TLS
+// settings of the cluster. Without a Username there is no login.
+type SchemaRegistry struct {
+	URL      string
+	Username string
+	Password string
+}
+
 // FieldError is a validation error for one field, named as in the API.
 type FieldError struct {
 	Field   string
@@ -86,6 +97,14 @@ func (c *Cluster) Normalize() {
 	}
 	if c.SASL.Mechanism == NoSASL {
 		c.SASL = SASL{}
+	}
+	r := &c.SchemaRegistry
+	r.URL = strings.TrimRight(strings.TrimSpace(r.URL), "/")
+	if r.Username = strings.TrimSpace(r.Username); r.Username == "" {
+		r.Password = ""
+	}
+	if r.URL == "" {
+		*r = SchemaRegistry{}
 	}
 }
 
@@ -125,6 +144,23 @@ func (c *Cluster) ValidateConnection() error {
 		if _, err := tls.X509KeyPair([]byte(c.TLS.ClientCert), []byte(c.TLS.ClientKey)); err != nil {
 			return invalid("tls.clientCert", "The client certificate and key are not a valid PEM pair.")
 		}
+	}
+	return c.SchemaRegistry.validate()
+}
+
+func (r SchemaRegistry) validate() error {
+	if r.URL == "" {
+		return nil
+	}
+	u, err := url.Parse(r.URL)
+	switch {
+	case err != nil, u.Scheme != "http" && u.Scheme != "https", u.Hostname() == "", u.RawQuery != "", u.Fragment != "":
+		return invalid("schemaRegistry.url", "Enter an address such as http://localhost:8081.")
+	case u.User != nil:
+		// The address is shown in the UI, so it must not hold a password.
+		return invalid("schemaRegistry.url", "Leave the login out of the address, and use the fields for the username and password.")
+	case r.Username != "" && r.Password == "":
+		return invalid("schemaRegistry.password", "Enter a password.")
 	}
 	return nil
 }

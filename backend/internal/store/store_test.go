@@ -15,8 +15,9 @@ import (
 func sample() cluster.Cluster {
 	return cluster.Cluster{
 		ID: "c1", Name: "Prod", BootstrapServers: []string{"a:9092", "b:9092"}, ReadOnly: true, Color: "red",
-		TLS:  cluster.TLS{Enabled: true, SkipVerify: true, CACert: "ca", ClientCert: "cert", ClientKey: "top-secret-key"},
-		SASL: cluster.SASL{Mechanism: cluster.Plain, Username: "user", Password: "top-secret-password"},
+		TLS:            cluster.TLS{Enabled: true, SkipVerify: true, CACert: "ca", ClientCert: "cert", ClientKey: "top-secret-key"},
+		SASL:           cluster.SASL{Mechanism: cluster.Plain, Username: "user", Password: "top-secret-password"},
+		SchemaRegistry: cluster.SchemaRegistry{URL: "http://sr:8081", Username: "reg", Password: "top-secret-password"},
 	}
 }
 

@@ -54,6 +54,9 @@ type Data struct {
 	Text bool
 	// Size is the full length. Bytes is shorter if it was cut.
 	Size int
+	// Decoded is nil if the data has no schema, or the cluster no registry.
+	// Bytes always holds the original.
+	Decoded *Decoded
 }
 
 type BrowseFrom int
@@ -140,7 +143,7 @@ func (c *Client) Browse(ctx context.Context, topic string, q BrowseQuery) (Brows
 		return a.Before(b)
 	}
 	out := BrowseResult{Messages: []Message{}, Unavailable: unavailable}
-	read := reader{match: newMatcher(q.Search, q.Where), full: q.Full}
+	read := reader{match: newMatcher(q.Search, q.Where), full: q.Full, decoder: c.decoder()}
 
 	for out.Stopped == "" {
 		var best *scan
@@ -313,30 +316,38 @@ const maxFullWindow = 500
 
 // reader picks the messages to keep and copies them.
 type reader struct {
-	match matcher
-	full  bool
+	match   matcher
+	decoder *decoder
+	full    bool
 	// size counts the bytes kept by a full read. Brokers are read at the same time.
 	size atomic.Int64
 }
 
 // keep returns nil for a message that does not match, or is too much.
-func (r *reader) keep(rec *kgo.Record) *Message {
-	if !r.match.matches(rec) {
+func (r *reader) keep(ctx context.Context, rec *kgo.Record) *Message {
+	if !r.full {
+		return r.decoder.message(ctx, rec, r.match, previewBytes, previewHeader)
+	}
+	if r.size.Load() > MaxExportBytes {
 		return nil
 	}
-	if !r.full {
-		m := toMessage(rec, previewBytes, previewHeader)
-		return &m
+	m := r.decoder.message(ctx, rec, r.match, math.MaxInt, math.MaxInt)
+	if m == nil {
+		return nil
 	}
 	size := len(rec.Key) + len(rec.Value)
 	for _, h := range rec.Headers {
 		size += len(h.Key) + len(h.Value)
 	}
+	for _, d := range []*Decoded{m.Key.Decoded, m.Value.Decoded} {
+		if d != nil {
+			size += d.Size
+		}
+	}
 	if r.size.Add(int64(size)) > MaxExportBytes {
 		return nil
 	}
-	m := toMessage(rec, math.MaxInt, math.MaxInt)
-	return &m
+	return m
 }
 
 // advance reads the next part of each scan, at most budget messages in total,
@@ -363,7 +374,7 @@ func (c *Client) advance(ctx context.Context, topic string, id kadm.TopicID, sca
 				p.reached = rec.Timestamp
 			}
 			p.scanned++
-			if m := read.keep(rec); m != nil {
+			if m := read.keep(ctx, rec); m != nil {
 				p.found = append(p.found, *m)
 			}
 		}
@@ -422,8 +433,7 @@ func (c *Client) Message(ctx context.Context, topic string, partition int32, off
 	var found *Message
 	r := &fetchRange{partition: partition, leader: p.Leader, start: offset, end: offset + 1}
 	r.visit = func(rec *kgo.Record) {
-		m := toMessage(rec, maxMessageBytes, maxMessageBytes)
-		found = &m
+		found = c.decoder().message(ctx, rec, matcher{}, maxMessageBytes, maxMessageBytes)
 	}
 	return found, c.fetchRanges(ctx, topic, t.ID, []*fetchRange{r})
 }
@@ -441,7 +451,8 @@ func toMessage(r *kgo.Record, maxBytes, maxHeader int) Message {
 
 // toData copies at most maxBytes of b, without splitting a character.
 func toData(b []byte, maxBytes int) Data {
-	d := Data{Text: utf8.Valid(b), Size: len(b)}
+	// No real text has a zero byte, but short Avro data is often valid UTF-8.
+	d := Data{Text: utf8.Valid(b) && !bytes.ContainsRune(b, 0), Size: len(b)}
 	cut := min(len(b), maxBytes)
 	for d.Text && cut < len(b) && !utf8.RuneStart(b[cut]) {
 		cut--

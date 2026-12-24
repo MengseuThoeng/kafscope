@@ -141,3 +141,32 @@ func TestUnknownCluster(t *testing.T) {
 	wantCode(t, err, CodeNotFound, "")
 	wantCode(t, s.Delete(t.Context(), "nope"), CodeNotFound, "")
 }
+
+func TestRegistryPasswordIsKeptWhenSafe(t *testing.T) {
+	s := setup(t)
+	secret := "secret"
+	in := ClusterInput{RegistryPassword: &secret, Cluster: cluster.Cluster{
+		Name: "Reg", BootstrapServers: []string{"a:9092"},
+		SchemaRegistry: cluster.SchemaRegistry{URL: "https://sr", Username: "u"},
+	}}
+	c, err := s.Create(t.Context(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.RegistryPassword = nil
+	in.BootstrapServers = []string{"b:9092"} // the registry password never goes there
+	if saved, err := s.Update(t.Context(), c.ID, in); err != nil || saved.SchemaRegistry.Password != secret {
+		t.Errorf("got %+v, %v", saved.SchemaRegistry, err)
+	}
+	for name, change := range map[string]func(*ClusterInput){
+		"another address": func(in *ClusterInput) { in.SchemaRegistry.URL = "http://sr" },
+		"skip verify":     func(in *ClusterInput) { in.TLS = cluster.TLS{Enabled: true, SkipVerify: true} },
+	} {
+		changed := in
+		change(&changed)
+		_, err := s.Update(t.Context(), c.ID, changed)
+		if e, ok := errors.AsType[*Error](err); !ok || e.Field != "schemaRegistry.password" {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+}

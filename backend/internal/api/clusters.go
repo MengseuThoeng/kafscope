@@ -12,14 +12,21 @@ import (
 
 // clusterResponse never holds secrets, only whether they are set.
 type clusterResponse struct {
-	ID               string        `json:"id"`
-	Name             string        `json:"name"`
-	BootstrapServers []string      `json:"bootstrapServers"`
-	ReadOnly         bool          `json:"readOnly"`
-	Color            cluster.Color `json:"color"`
-	Managed          bool          `json:"managed"`
-	TLS              tlsResponse   `json:"tls"`
-	SASL             saslResponse  `json:"sasl"`
+	ID               string           `json:"id"`
+	Name             string           `json:"name"`
+	BootstrapServers []string         `json:"bootstrapServers"`
+	ReadOnly         bool             `json:"readOnly"`
+	Color            cluster.Color    `json:"color"`
+	Managed          bool             `json:"managed"`
+	TLS              tlsResponse      `json:"tls"`
+	SASL             saslResponse     `json:"sasl"`
+	SchemaRegistry   registryResponse `json:"schemaRegistry"`
+}
+
+type registryResponse struct {
+	URL         string `json:"url"` // empty if there is none
+	Username    string `json:"username"`
+	HasPassword bool   `json:"hasPassword"`
 }
 
 type tlsResponse struct {
@@ -44,10 +51,13 @@ func toResponse(c cluster.Cluster) clusterResponse {
 			ClientCert: c.TLS.ClientCert, HasClientKey: c.TLS.ClientKey != "",
 		},
 		SASL: saslResponse{Mechanism: c.SASL.Mechanism, Username: c.SASL.Username, HasPassword: c.SASL.Password != ""},
+		SchemaRegistry: registryResponse{
+			URL: c.SchemaRegistry.URL, Username: c.SchemaRegistry.Username, HasPassword: c.SchemaRegistry.Password != "",
+		},
 	}
 }
 
-// clusterRequest leaves out clientKey or password to keep the saved one.
+// clusterRequest leaves out clientKey or a password to keep the saved one.
 type clusterRequest struct {
 	Name             string        `json:"name"`
 	BootstrapServers []string      `json:"bootstrapServers"`
@@ -65,6 +75,11 @@ type clusterRequest struct {
 		Username  string            `json:"username"`
 		Password  *string           `json:"password"`
 	} `json:"sasl"`
+	SchemaRegistry struct {
+		URL      string  `json:"url"`
+		Username string  `json:"username"`
+		Password *string `json:"password"`
+	} `json:"schemaRegistry"`
 }
 
 func (r clusterRequest) input() service.ClusterInput {
@@ -75,9 +90,10 @@ func (r clusterRequest) input() service.ClusterInput {
 				Enabled: r.TLS.Enabled, SkipVerify: r.TLS.SkipVerify,
 				CACert: r.TLS.CACert, ClientCert: r.TLS.ClientCert,
 			},
-			SASL: cluster.SASL{Mechanism: r.SASL.Mechanism, Username: r.SASL.Username},
+			SASL:           cluster.SASL{Mechanism: r.SASL.Mechanism, Username: r.SASL.Username},
+			SchemaRegistry: cluster.SchemaRegistry{URL: r.SchemaRegistry.URL, Username: r.SchemaRegistry.Username},
 		},
-		Password: r.SASL.Password, ClientKey: r.TLS.ClientKey,
+		Password: r.SASL.Password, ClientKey: r.TLS.ClientKey, RegistryPassword: r.SchemaRegistry.Password,
 	}
 }
 
@@ -91,10 +107,12 @@ type statusResponse struct {
 	ClusterID string   `json:"clusterId"`
 	Brokers   int      `json:"brokers"`
 	Warnings  []string `json:"warnings"`
+	// SchemaRegistry is true if the cluster has one and it answered.
+	SchemaRegistry bool `json:"schemaRegistry"`
 }
 
 func toStatus(s kafka.Status) statusResponse {
-	return statusResponse{ClusterID: s.ClusterID, Brokers: s.Brokers, Warnings: append([]string{}, s.Warnings...)}
+	return statusResponse{ClusterID: s.ClusterID, Brokers: s.Brokers, Warnings: append([]string{}, s.Warnings...), SchemaRegistry: s.Registry}
 }
 
 func clusterRoutes(r chi.Router, s *service.Clusters) {

@@ -56,6 +56,8 @@ type ClusterInput struct {
 	cluster.Cluster
 	Password  *string
 	ClientKey *string
+	// RegistryPassword is for the Schema Registry.
+	RegistryPassword *string
 }
 
 func (s *Clusters) List(ctx context.Context) ([]cluster.Cluster, error) {
@@ -124,7 +126,7 @@ func (s *Clusters) Test(ctx context.Context, id string, in ClusterInput) (kafka.
 	if err := c.ValidateConnection(); err != nil {
 		return kafka.Status{}, fieldError(err)
 	}
-	return s.run(ctx, c)
+	return s.runAll(ctx, c)
 }
 
 // Status checks a saved cluster.
@@ -133,7 +135,24 @@ func (s *Clusters) Status(ctx context.Context, id string) (kafka.Status, error) 
 	if err != nil {
 		return kafka.Status{}, err
 	}
-	return s.run(ctx, c)
+	return s.runAll(ctx, c)
+}
+
+// runAll also checks the Schema Registry. The cluster works without it, so a
+// problem there is only a warning.
+func (s *Clusters) runAll(ctx context.Context, c cluster.Cluster) (kafka.Status, error) {
+	problem := make(chan string, 1)
+	go func() { problem <- kafka.CheckRegistry(ctx, c) }()
+	status, err := s.run(ctx, c)
+	if err != nil || c.SchemaRegistry.URL == "" {
+		return status, err
+	}
+	if p := <-problem; p != "" {
+		status.Warnings = append(status.Warnings, p)
+	} else {
+		status.Registry = true
+	}
+	return status, nil
 }
 
 func (s *Clusters) run(ctx context.Context, c cluster.Cluster) (kafka.Status, error) {
@@ -172,9 +191,12 @@ func (s *Clusters) validate(c *cluster.Cluster) error {
 func resolve(in ClusterInput, saved *cluster.Cluster) (cluster.Cluster, error) {
 	c := in.Cluster
 	c.Managed = false
-	c.SASL.Password, c.TLS.ClientKey = "", ""
+	c.SASL.Password, c.TLS.ClientKey, c.SchemaRegistry.Password = "", "", ""
 	if in.Password != nil {
 		c.SASL.Password = *in.Password
+	}
+	if in.RegistryPassword != nil {
+		c.SchemaRegistry.Password = *in.RegistryPassword
 	}
 	if in.ClientKey != nil {
 		c.TLS.ClientKey = *in.ClientKey
@@ -197,6 +219,15 @@ func resolve(in ClusterInput, saved *cluster.Cluster) (cluster.Cluster, error) {
 		}
 		c.SASL.Password = saved.SASL.Password
 	}
+	if in.RegistryPassword == nil && c.SchemaRegistry.Username != "" && saved.SchemaRegistry.Password != "" {
+		if c.SchemaRegistry.URL != saved.SchemaRegistry.URL || lessTrustedTLS(c, *saved) {
+			return c, &Error{
+				Code: CodeInvalid, Field: "schemaRegistry.password",
+				Message: "Enter the password again, because the address of the registry or the TLS settings changed.",
+			}
+		}
+		c.SchemaRegistry.Password = saved.SchemaRegistry.Password
+	}
 	return c, nil
 }
 
@@ -208,10 +239,13 @@ func lessTrusted(c, saved cluster.Cluster) bool {
 			return true
 		}
 	}
-	return (saved.TLS.Enabled && !c.TLS.Enabled) ||
-		(c.TLS.SkipVerify && !saved.TLS.SkipVerify) ||
-		c.TLS.CACert != saved.TLS.CACert ||
+	return (saved.TLS.Enabled && !c.TLS.Enabled) || lessTrustedTLS(c, saved) ||
 		(c.SASL.Mechanism == cluster.Plain && saved.SASL.Mechanism != cluster.Plain)
+}
+
+// lessTrustedTLS reports whether c could accept a server that saved would not.
+func lessTrustedTLS(c, saved cluster.Cluster) bool {
+	return (c.TLS.SkipVerify && !saved.TLS.SkipVerify) || c.TLS.CACert != saved.TLS.CACert
 }
 
 func fieldError(err error) error {

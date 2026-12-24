@@ -44,6 +44,7 @@ type exportHeader struct {
 // exportValue returns JSON objects and lists as they are, so that they are easy
 // to work with. Everything else stays text: 42 and "42" could not be told apart.
 func exportValue(d kafka.Data) (value any, binary []byte) {
+	d = readable(d)
 	switch {
 	case d.Bytes == nil:
 		return nil, nil
@@ -54,6 +55,14 @@ func exportValue(d kafka.Data) (value any, binary []byte) {
 		return json.RawMessage(d.Bytes), nil
 	}
 	return string(d.Bytes), nil
+}
+
+// readable replaces data that has a schema with its decoded form.
+func readable(d kafka.Data) kafka.Data {
+	if d.Decoded != nil && d.Decoded.Problem == "" {
+		return kafka.Data{Bytes: d.Decoded.Text, Text: true, Size: d.Decoded.Size}
+	}
+	return d
 }
 
 func exportHeaders(m kafka.Message) []exportHeader {
@@ -124,6 +133,7 @@ func writeExportCSV(w io.Writer, messages []kafka.Message) error {
 // decides what is in here, and spreadsheets run cells that start like a
 // formula, so those get a ' in front.
 func csvCell(d kafka.Data) string {
+	d = readable(d)
 	if d.Bytes != nil && !d.Text {
 		return "base64:" + base64.StdEncoding.EncodeToString(d.Bytes)
 	}

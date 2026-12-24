@@ -65,7 +65,7 @@ func (c *Client) Tail(ctx context.Context, topic string, q TailQuery, send func(
 		return err
 	}
 	defer own.kgo.Close()
-	t := &tail{c: own, topic: topic, q: q, positions: map[int32]int64{}, match: newMatcher(q.Search, q.Where)}
+	t := &tail{c: own, topic: topic, q: q, positions: map[int32]int64{}, match: newMatcher(q.Search, q.Where), decoder: c.decoder()}
 	for p, o := range q.Positions {
 		t.positions[p] = o
 	}
@@ -114,6 +114,7 @@ type tail struct {
 	topic     string
 	q         TailQuery
 	match     matcher
+	decoder   *decoder
 	id        kadm.TopicID
 	leaders   map[int32]int32
 	positions map[int32]int64
@@ -292,8 +293,8 @@ func (t *tail) readLeader(ctx context.Context, leader int32, positions map[int32
 			default:
 				positions[p] = pf.next
 				for _, rec := range pf.records {
-					if t.match.matches(rec) {
-						r.found = append(r.found, toMessage(rec, previewBytes, previewHeader))
+					if m := t.decoder.message(ctx, rec, t.match, previewBytes, previewHeader); m != nil {
+						r.found = append(r.found, *m)
 					}
 				}
 				// Far behind: skip to the newest, so that the tail stays live.

@@ -29,6 +29,8 @@ type Client struct {
 	adm *kadm.Client
 	// opts make more clients with the same settings.
 	opts []kgo.Opt
+	// registry is nil if the cluster has no Schema Registry.
+	registry *registry
 
 	mu     sync.Mutex
 	prod   *kgo.Client // started by producer
@@ -73,6 +75,10 @@ func (p *Pool) Get(c cluster.Cluster) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	schemas, err := newRegistry(c)
+	if err != nil {
+		return nil, err
+	}
 	dialer := newSkipDialer(netDialer(tlsCfg))
 	opts := append(clientOptions(c),
 		kgo.Dialer(dialer.Dial),
@@ -87,7 +93,7 @@ func (p *Pool) Get(c cluster.Cluster) (*Client, error) {
 	if ok {
 		old.client.close()
 	}
-	client := &Client{kgo: cl, adm: kadm.NewClient(cl), opts: opts}
+	client := &Client{kgo: cl, adm: kadm.NewClient(cl), opts: opts, registry: schemas}
 	p.clients[c.ID] = pooled{c, client}
 	return client, nil
 }

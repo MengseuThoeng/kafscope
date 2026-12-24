@@ -42,13 +42,14 @@ func TestClustersFromEnvironment(t *testing.T) {
 		"KAFSCOPE_CLUSTERS_0_NAME":              "Local Dev",
 		"KAFSCOPE_CLUSTERS_0_BOOTSTRAP_SERVERS": "a:9092, b:9092",
 		// A gap in the numbers is fine.
-		"KAFSCOPE_CLUSTERS_2_NAME":              "Prod",
-		"KAFSCOPE_CLUSTERS_2_BOOTSTRAP_SERVERS": "c:9092",
-		"KAFSCOPE_CLUSTERS_2_READ_ONLY":         "true",
-		"KAFSCOPE_CLUSTERS_2_COLOR":             "Red",
-		"KAFSCOPE_CLUSTERS_2_SASL_MECHANISM":    "scram-sha-512",
-		"KAFSCOPE_CLUSTERS_2_SASL_USERNAME":     "u",
-		"KAFSCOPE_CLUSTERS_2_SASL_PASSWORD":     "p",
+		"KAFSCOPE_CLUSTERS_2_NAME":                "Prod",
+		"KAFSCOPE_CLUSTERS_2_BOOTSTRAP_SERVERS":   "c:9092",
+		"KAFSCOPE_CLUSTERS_2_READ_ONLY":           "true",
+		"KAFSCOPE_CLUSTERS_2_COLOR":               "Red",
+		"KAFSCOPE_CLUSTERS_2_SASL_MECHANISM":      "scram-sha-512",
+		"KAFSCOPE_CLUSTERS_2_SASL_USERNAME":       "u",
+		"KAFSCOPE_CLUSTERS_2_SASL_PASSWORD":       "p",
+		"KAFSCOPE_CLUSTERS_2_SCHEMA_REGISTRY_URL": "https://sr/",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -60,7 +61,7 @@ func TestClustersFromEnvironment(t *testing.T) {
 	if local.ID != "env-local-dev" || len(local.BootstrapServers) != 2 || !local.Managed {
 		t.Errorf("unexpected cluster: %+v", local)
 	}
-	if !prod.ReadOnly || prod.Color != "red" || prod.SASL.Mechanism != "SCRAM-SHA-512" {
+	if !prod.ReadOnly || prod.Color != "red" || prod.SASL.Mechanism != "SCRAM-SHA-512" || prod.SchemaRegistry.URL != "https://sr" {
 		t.Errorf("unexpected cluster: %+v", prod)
 	}
 }

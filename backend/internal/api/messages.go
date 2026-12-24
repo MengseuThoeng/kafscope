@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/MengseuThoeng/kafscope/backend/internal/kafka"
+	"github.com/MengseuThoeng/kafscope/backend/internal/schema"
 	"github.com/MengseuThoeng/kafscope/backend/internal/service"
 )
 
@@ -43,6 +44,17 @@ type dataResponse struct {
 	// Size is the full length in bytes. Truncated is true if this is only the start.
 	Size      int  `json:"size"`
 	Truncated bool `json:"truncated"`
+	// Decoded is there if the data was written with a schema.
+	Decoded *decodedResponse `json:"decoded,omitempty"`
+}
+
+// decodedResponse has either Text or a Problem that says why not.
+type decodedResponse struct {
+	SchemaID  int         `json:"schemaId"`
+	Type      schema.Kind `json:"type,omitempty"`
+	Text      *string     `json:"text,omitempty"`
+	Truncated bool        `json:"truncated"`
+	Problem   string      `json:"problem,omitempty"`
 }
 
 func toData(d kafka.Data) *dataResponse {
@@ -55,6 +67,13 @@ func toData(d kafka.Data) *dataResponse {
 		out.Text = &text
 	} else {
 		out.Base64 = d.Bytes
+	}
+	if s := d.Decoded; s != nil {
+		out.Decoded = &decodedResponse{SchemaID: s.SchemaID, Type: s.Kind, Problem: s.Problem, Truncated: len(s.Text) < s.Size}
+		if s.Problem == "" {
+			text := string(s.Text)
+			out.Decoded.Text = &text
+		}
 	}
 	return out
 }

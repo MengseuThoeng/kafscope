@@ -32,6 +32,8 @@ type Status struct {
 	Brokers   int
 	// Warnings are problems that leave the cluster partly usable.
 	Warnings []string
+	// Registry is true if the cluster has a Schema Registry and it answered.
+	Registry bool
 }
 
 // Check connects with a short-lived client and reports what is wrong, if

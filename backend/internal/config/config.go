@@ -140,6 +140,11 @@ func loadCluster(get func(string) string) (cluster.Cluster, error) {
 			Username:  get("SASL_USERNAME"),
 			Password:  get("SASL_PASSWORD"),
 		},
+		SchemaRegistry: cluster.SchemaRegistry{
+			URL:      get("SCHEMA_REGISTRY_URL"),
+			Username: get("SCHEMA_REGISTRY_USERNAME"),
+			Password: get("SCHEMA_REGISTRY_PASSWORD"),
+		},
 		Managed: true,
 	}
 	if len(errs) > 0 {

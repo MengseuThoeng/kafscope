@@ -53,11 +53,14 @@ type settings struct {
 	ClientCert       string   `json:"clientCert,omitempty"`
 	SASLMechanism    string   `json:"saslMechanism,omitempty"`
 	SASLUsername     string   `json:"saslUsername,omitempty"`
+	RegistryURL      string   `json:"registryUrl,omitempty"`
+	RegistryUsername string   `json:"registryUsername,omitempty"`
 }
 
 type secrets struct {
-	ClientKey    string `json:"clientKey,omitempty"`
-	SASLPassword string `json:"saslPassword,omitempty"`
+	ClientKey        string `json:"clientKey,omitempty"`
+	SASLPassword     string `json:"saslPassword,omitempty"`
+	RegistryPassword string `json:"registryPassword,omitempty"`
 }
 
 // Open opens or creates the database in dir. secret may be empty, see loadKey.
@@ -177,6 +180,7 @@ func (s *Store) scan(row interface{ Scan(...any) error }) (cluster.Cluster, erro
 	c.SASL = cluster.SASL{
 		Mechanism: cluster.Mechanism(plain.SASLMechanism), Username: plain.SASLUsername, Password: private.SASLPassword,
 	}
+	c.SchemaRegistry = cluster.SchemaRegistry{URL: plain.RegistryURL, Username: plain.RegistryUsername, Password: private.RegistryPassword}
 	return c, nil
 }
 
@@ -185,11 +189,12 @@ func (s *Store) encode(c cluster.Cluster) (string, []byte, error) {
 		BootstrapServers: c.BootstrapServers, ReadOnly: c.ReadOnly, Color: string(c.Color),
 		TLSEnabled: c.TLS.Enabled, TLSSkipVerify: c.TLS.SkipVerify, CACert: c.TLS.CACert, ClientCert: c.TLS.ClientCert,
 		SASLMechanism: string(c.SASL.Mechanism), SASLUsername: c.SASL.Username,
+		RegistryURL: c.SchemaRegistry.URL, RegistryUsername: c.SchemaRegistry.Username,
 	})
 	if err != nil {
 		return "", nil, err
 	}
-	private, err := json.Marshal(secrets{ClientKey: c.TLS.ClientKey, SASLPassword: c.SASL.Password})
+	private, err := json.Marshal(secrets{ClientKey: c.TLS.ClientKey, SASLPassword: c.SASL.Password, RegistryPassword: c.SchemaRegistry.Password})
 	if err != nil {
 		return "", nil, err
 	}
