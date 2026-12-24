@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from 'react'
+import { useId, useState, type SubmitEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/field'
 import { toLocalInput } from '@/lib/format'
@@ -47,30 +47,44 @@ interface Props {
 /** Lists apply at once, typed text applies with Enter or the button. */
 export function BrowseForm({ params, partitions, reading, onRead, onStop }: Props) {
   const [draft, setDraft] = useState(() => readDraft(params))
+  const [error, setError] = useState<string>()
+  const errorId = useId()
   // Follows the address when the user goes back or forward.
   const [shown, setShown] = useState(`${params}`)
   if (shown !== `${params}`) {
     setShown(`${params}`)
     setDraft(readDraft(params))
+    setError(undefined)
   }
 
-  const type = (change: Partial<Draft>) => setDraft({ ...draft, ...change })
+  const type = (change: Partial<Draft>) => {
+    setDraft({ ...draft, ...change })
+    setError(undefined)
+  }
   const choose = (change: Partial<Draft>) => {
     const next = { ...draft, ...change }
     // Every partition has its own offsets, so one must be chosen.
     if (next.from === 'offset' && !next.partition) next.partition = `${partitions?.[0] ?? 0}`
     setDraft(next)
+    setError(undefined)
     const query = toParams(next)
     if (query !== null) onRead(query)
   }
   const submit = (e: SubmitEvent) => {
     e.preventDefault()
+    // The draft is empty when the text is not a number, so ask the input itself.
+    const invalid = e.currentTarget.querySelector<HTMLInputElement>('input:invalid')
+    if (invalid) {
+      setError(draft.from === 'time' ? 'Enter a date and time.' : 'Enter a whole number, 0 or more.')
+      invalid.focus()
+      return
+    }
     const query = toParams(draft)
     if (query !== null) onRead(query)
   }
 
   return (
-    <form onSubmit={submit} className="mb-3 flex flex-wrap items-center gap-2">
+    <form noValidate onSubmit={submit} className="mb-3 flex flex-wrap items-center gap-2">
       <Input
         data-page-search
         type="search"
@@ -97,6 +111,8 @@ export function BrowseForm({ params, partitions, reading, onRead, onStop }: Prop
           type="datetime-local"
           step="1"
           aria-label="Time"
+          aria-invalid={!!error || undefined}
+          aria-describedby={error && errorId}
           required
           autoFocus={!draft.time}
           className="w-auto"
@@ -109,6 +125,8 @@ export function BrowseForm({ params, partitions, reading, onRead, onStop }: Prop
           type="number"
           min={0}
           aria-label="Offset"
+          aria-invalid={!!error || undefined}
+          aria-describedby={error && errorId}
           placeholder="Offset"
           required
           autoFocus={!draft.offset}
@@ -148,6 +166,11 @@ export function BrowseForm({ params, partitions, reading, onRead, onStop }: Prop
         </Button>
       ) : (
         <Button type="submit">Read</Button>
+      )}
+      {error && (
+        <p id={errorId} role="alert" className="basis-full text-xs text-destructive">
+          {error}
+        </p>
       )}
     </form>
   )

@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp } from 'lucide-react'
-import { useEffect, useEffectEvent, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useEffect, useEffectEvent, useState, type MouseEvent, type ReactNode } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/field'
 import { formatNumber } from '@/lib/format'
@@ -67,6 +67,21 @@ export function SearchField({ label, value, onSearch }: SearchFieldProps) {
       value={text}
       onChange={(e) => setText(e.target.value)}
     />
+  )
+}
+
+/** A row that opens a page from anywhere in it. It still needs a link, for the keyboard and new tabs. */
+export function LinkRow({ to, children }: { /** Leave out if there is no page to open. */ to?: string; children: ReactNode }) {
+  const navigate = useNavigate()
+  const open = (e: MouseEvent) => {
+    // Links and buttons in the row do their own thing, and selecting text also ends in a click.
+    if (!to || (e.target as Element).closest('a, button') || getSelection()?.toString()) return
+    void navigate(to)
+  }
+  return (
+    <tr className={to ? 'cursor-pointer' : 'hover:bg-transparent!'} onClick={open}>
+      {children}
+    </tr>
   )
 }
 

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { Pages, SearchField, SortHeader, useListParams } from '@/components/list'
+import { LinkRow, Pages, SearchField, SortHeader, useListParams } from '@/components/list'
 import { EmptyState } from '@/components/page'
 import { QueryError } from '@/components/query-error'
 import { Table } from '@/components/ui/table'
@@ -46,7 +46,7 @@ function GroupList({ cluster }: { cluster: Cluster }) {
             </thead>
             <tbody>
               {groups.data.groups.map((g) => (
-                <tr key={g.name}>
+                <LinkRow key={g.name} to={clusterPath(cluster.id, `consumers/${encodeURIComponent(g.name)}`)}>
                   <td>
                     <Link
                       to={clusterPath(cluster.id, `consumers/${encodeURIComponent(g.name)}`)}
@@ -70,7 +70,7 @@ function GroupList({ cluster }: { cluster: Cluster }) {
                   <td className="text-right">
                     <Lag value={g.lag} />
                   </td>
-                </tr>
+                </LinkRow>
               ))}
             </tbody>
           </Table>

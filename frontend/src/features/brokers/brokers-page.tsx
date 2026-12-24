@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
+import { LinkRow } from '@/components/list'
 import { QueryError } from '@/components/query-error'
 import { Input } from '@/components/ui/field'
 import { StatusDot } from '@/components/ui/status-dot'
@@ -39,7 +40,6 @@ function Brokers({ clusterId }: { clusterId: string }) {
 }
 
 function BrokerTable({ clusterId, brokers }: { clusterId: string; brokers: Broker[] }) {
-  const navigate = useNavigate()
   const [search, setSearch] = useState('')
   const text = search.trim().toLowerCase()
   const shown = brokers.filter((b) => [`${b.id}`, b.address, b.rack].some((v) => v.toLowerCase().includes(text)))
@@ -83,21 +83,12 @@ function BrokerTable({ clusterId, brokers }: { clusterId: string; brokers: Broke
           </thead>
           <tbody>
             {shown.map((b) => (
-              <tr
-                key={b.id}
-                className={b.online ? 'cursor-pointer' : 'hover:bg-transparent!'}
-                onClick={() => {
-                  // Selecting text, such as the address, also ends in a click.
-                  if (b.online && !getSelection()?.toString()) void navigate(clusterPath(clusterId, `brokers/${b.id}`))
-                }}
-              >
+              <LinkRow key={b.id} to={b.online ? clusterPath(clusterId, `brokers/${b.id}`) : undefined}>
                 <td className="whitespace-nowrap">
                   {b.online ? (
                     <Link
                       to={clusterPath(clusterId, `brokers/${b.id}`)}
                       className="font-medium underline-offset-4 hover:underline"
-                      // The link works on its own, also with Ctrl+click.
-                      onClick={(e) => e.stopPropagation()}
                     >
                       Broker {b.id}
                     </Link>
@@ -120,7 +111,7 @@ function BrokerTable({ clusterId, brokers }: { clusterId: string; brokers: Broke
                 <td className="text-right whitespace-nowrap tabular-nums">
                   {b.sizeBytes === null ? <Unknown /> : formatBytes(b.sizeBytes)}
                 </td>
-              </tr>
+              </LinkRow>
             ))}
           </tbody>
         </Table>

@@ -62,6 +62,14 @@ test('keeps every letter typed in the search, and follows the address', async ()
   await waitFor(() => expect(input.value).toBe(''))
 })
 
+test('opens a topic from anywhere in its row', async () => {
+  startServer([cluster()])
+  open('/c/c1/topics')
+  const row = (await screen.findByText('orders')).closest('tr')!
+  await userEvent.click(within(row).getByText('In sync'))
+  await screen.findByRole('heading', { level: 1, name: 'orders' })
+})
+
 test('offers no messages of a topic that does not exist', async () => {
   const body = { error: { code: 'topic_not_found', message: 'This topic does not exist.' } }
   startServer([cluster()], { 'GET /clusters/c1/topics/nope': { status: 404, body } })

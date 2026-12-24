@@ -105,6 +105,27 @@ test('resets offsets after a preview and the typed name', async () => {
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
+test('opens a group from anywhere in its row', async () => {
+  startServer([cluster()])
+  open('/c/c1/consumers')
+  await userEvent.click(within((await screen.findByText('billing')).closest('tr')!).getByText('Active'))
+  await screen.findByRole('heading', { level: 1, name: 'billing' })
+})
+
+test('shows its own error for a missing reset value', async () => {
+  const user = userEvent.setup()
+  const requests = startServer([cluster()], { 'GET /clusters/c1/groups/billing': { body: idle } })
+  open('/c/c1/consumers/billing')
+  await user.click(await screen.findByRole('button', { name: 'Reset offsets' }))
+  await user.selectOptions(screen.getByLabelText('Move to'), 'offset')
+  await user.click(screen.getByRole('button', { name: 'Preview changes' }))
+  screen.getByText('Enter a whole number, 0 or more.')
+  expect(document.activeElement).toBe(screen.getByLabelText('Offset'))
+  expect(requests.some((r) => r.route.startsWith('POST'))).toBe(false)
+  await user.type(screen.getByLabelText('Offset'), '5')
+  expect(screen.queryByText('Enter a whole number, 0 or more.')).toBeNull()
+})
+
 test('shows why a reset was refused', async () => {
   const user = userEvent.setup()
   startServer([cluster()], {
