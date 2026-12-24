@@ -53,6 +53,7 @@ func New(opts Options) http.Handler {
 			exportRoutes(r, opts.Messages)
 			tailRoutes(r, opts.Messages)
 			produceRoutes(r, opts.Messages)
+			resendRoutes(r, opts.Messages)
 			groupRoutes(r, opts.Groups)
 		})
 	})
