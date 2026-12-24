@@ -11,29 +11,35 @@ import type { Message } from './api'
 import { useLiveTail, maxRows, type TailStatus } from './live-tail'
 import { MessagePanel } from './message-panel'
 import { MessageTable, idOf } from './message-table'
+import { WhereField } from './where-field'
 
 /** Search and partition live in the address, like in Browse. */
 export function LiveTail({ clusterId, topic, onCopy }: { clusterId: string; topic: string; onCopy?: (m: Message) => void }) {
   const [params, setParams] = useSearchParams()
   const search = params.get('search') ?? ''
+  const where = params.get('where') ?? ''
   const partition = params.get('partition') ?? ''
-  const query = new URLSearchParams({ ...(partition && { partition }), ...(search && { search }) })
+  const query = new URLSearchParams({ ...(partition && { partition }), ...(search && { search }), ...(where && { where }) })
   const [attempt, setAttempt] = useState(0)
   const tail = useLiveTail(clusterId, topic, `${query}`, attempt)
   const details = useQuery({ ...topicQuery(clusterId, topic), refetchInterval: false })
   const [draft, setDraft] = useState(search)
+  const [whereDraft, setWhereDraft] = useState(where)
+  const whereError = tail.status === 'failed' && tail.error?.field === 'where' ? tail.error.message : undefined
   const [selected, setSelected] = useState<string>()
 
-  const change = (name: string, value: string) =>
+  const change = (values: Record<string, string>) =>
     setParams((old) => {
       const next = new URLSearchParams(old)
-      if (value) next.set(name, value)
-      else next.delete(name)
+      for (const [name, value] of Object.entries(values)) {
+        if (value) next.set(name, value)
+        else next.delete(name)
+      }
       return next
     })
   const submit = (e: SubmitEvent) => {
     e.preventDefault()
-    change('search', draft.trim())
+    change({ search: draft.trim(), where: whereDraft.trim() })
   }
 
   const index = tail.messages.findIndex((m) => idOf(m) === selected)
@@ -50,15 +56,20 @@ export function LiveTail({ clusterId, topic, onCopy }: { clusterId: string; topi
           aria-label="Search messages"
           placeholder="Search in messages"
           maxLength={200}
-          className="w-56 xl:w-80"
+          className="w-56"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
+        />
+        <WhereField
+          value={whereDraft}
+          onChange={setWhereDraft}
+          error={whereDraft.trim() === where ? whereError : undefined}
         />
         <Select
           aria-label="Partition"
           className="w-auto"
           value={partition}
-          onChange={(e) => change('partition', e.target.value)}
+          onChange={(e) => change({ partition: e.target.value })}
         >
           <option value="">All partitions</option>
           {(details.data?.partitionList.map((p) => p.id) ?? (partition ? [Number(partition)] : [])).map((p) => (
@@ -67,6 +78,10 @@ export function LiveTail({ clusterId, topic, onCopy }: { clusterId: string; topi
             </option>
           ))}
         </Select>
+        {/* Enter only submits a form with two text fields if it has this button. */}
+        <Button type="submit" variant="outline" disabled={draft.trim() === search && whereDraft.trim() === where}>
+          Apply
+        </Button>
         {tail.paused ? (
           <Button onClick={() => tail.dispatch({ type: 'resume' })}>Resume</Button>
         ) : (
@@ -86,7 +101,7 @@ export function LiveTail({ clusterId, topic, onCopy }: { clusterId: string; topi
         </Button>
       </form>
 
-      {tail.status === 'failed' ? (
+      {whereError ? null : tail.status === 'failed' ? (
         <EmptyState
           title="Live tail stopped"
           action={<Button onClick={() => setAttempt(attempt + 1)}>Start again</Button>}
@@ -98,7 +113,7 @@ export function LiveTail({ clusterId, topic, onCopy }: { clusterId: string; topi
           <p role="status" className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
             <span className="flex items-center gap-2">
               <StatusDot tone={tone(tail.status, tail.paused)} />
-              {describe(tail.status, tail.paused, tail.waiting.length, !!search)}
+              {describe(tail.status, tail.paused, tail.waiting.length, !!(search || where))}
             </span>
             {tail.skipped > 0 && (
               <span className="text-muted-foreground">
@@ -129,7 +144,7 @@ export function LiveTail({ clusterId, topic, onCopy }: { clusterId: string; topi
             </>
           ) : (
             <p className="text-muted-foreground">
-              {search
+              {search || where
                 ? 'New messages that match the search show up here as they arrive.'
                 : 'New messages show up here as they arrive.'}
             </p>

@@ -1,10 +1,12 @@
+import { Download } from 'lucide-react'
 import { useId, useState, type SubmitEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/field'
 import { toLocalInput } from '@/lib/format'
 import type { From } from './api'
+import { WhereField } from './where-field'
 
-const fields = ['from', 'partition', 'offset', 'time', 'search', 'limit'] as const
+const fields = ['from', 'partition', 'offset', 'time', 'search', 'where', 'limit'] as const
 export type Draft = Record<(typeof fields)[number], string>
 
 export const readDraft = (params: URLSearchParams): Draft => ({
@@ -13,6 +15,7 @@ export const readDraft = (params: URLSearchParams): Draft => ({
   offset: params.get('offset') ?? '',
   time: params.get('time') ?? '',
   search: params.get('search') ?? '',
+  where: params.get('where') ?? '',
   limit: params.get('limit') ?? '100',
 })
 
@@ -30,6 +33,7 @@ export function toParams(d: Draft): string | null {
     params.set('time', d.time)
   }
   if (d.search.trim()) params.set('search', d.search.trim())
+  if (d.where.trim()) params.set('where', d.where.trim())
   if (d.limit !== '100') params.set('limit', d.limit)
   return `${params}`
 }
@@ -40,12 +44,16 @@ interface Props {
   /** Null while unknown. */
   partitions: number[] | null
   reading: boolean
+  /** What the server says is wrong with the conditions. */
+  whereError?: string
   onRead: (params: string) => void
   onStop: () => void
+  /** Left out while there is nothing to export. */
+  onExport?: () => void
 }
 
 /** Lists apply at once, typed text applies with Enter or the button. */
-export function BrowseForm({ params, partitions, reading, onRead, onStop }: Props) {
+export function BrowseForm({ params, partitions, reading, whereError, onRead, onStop, onExport }: Props) {
   const [draft, setDraft] = useState(() => readDraft(params))
   const [error, setError] = useState<string>()
   const errorId = useId()
@@ -91,9 +99,14 @@ export function BrowseForm({ params, partitions, reading, onRead, onStop }: Prop
         aria-label="Search messages"
         placeholder="Search in messages"
         maxLength={200}
-        className="w-56 xl:w-80"
+        className="w-56"
         value={draft.search}
         onChange={(e) => type({ search: e.target.value })}
+      />
+      <WhereField
+        value={draft.where}
+        onChange={(where) => type({ where })}
+        error={draft.where.trim() === (params.get('where') ?? '') ? whereError : undefined}
       />
       <Select
         aria-label="Start from"
@@ -167,8 +180,14 @@ export function BrowseForm({ params, partitions, reading, onRead, onStop }: Prop
       ) : (
         <Button type="submit">Read</Button>
       )}
+      {onExport && (
+        <Button variant="ghost" onClick={onExport}>
+          <Download />
+          Export
+        </Button>
+      )}
       {error && (
-        <p id={errorId} role="alert" className="basis-full text-xs text-destructive">
+        <p id={errorId} role="alert" className="order-last basis-full text-xs text-destructive">
           {error}
         </p>
       )}

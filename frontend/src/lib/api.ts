@@ -21,7 +21,8 @@ interface Options {
   signal?: AbortSignal
 }
 
-export async function api<T>(path: string, { method = 'GET', body, signal }: Options = {}): Promise<T> {
+/** Returns any successful response as it is, for what is not JSON. */
+export async function request(path: string, { method = 'GET', body, signal }: Options = {}): Promise<Response> {
   let res: Response
   try {
     res = await fetch(`/api/v1${path}`, {
@@ -33,16 +34,22 @@ export async function api<T>(path: string, { method = 'GET', body, signal }: Opt
     if (signal?.aborted) throw err
     throw new ApiError("Can't reach the Kafscope server. Check that it is running.", 'unreachable', 0)
   }
-  if (res.status === 204) return undefined as T
+  if (!res.ok) throw toError(res, await res.json().catch(() => null))
+  return res
+}
 
+const toError = (res: Response, data: { error?: { message: string; code: string; field?: string } } | null) =>
+  new ApiError(
+    data?.error?.message ?? `The Kafscope server sent an unexpected response (${res.status}).`,
+    data?.error?.code ?? 'unexpected_response',
+    res.status,
+    data?.error?.field,
+  )
+
+export async function api<T>(path: string, options?: Options): Promise<T> {
+  const res = await request(path, options)
+  if (res.status === 204) return undefined as T
   const data = await res.json().catch(() => null)
-  if (!res.ok || data === null) {
-    throw new ApiError(
-      data?.error?.message ?? `The Kafscope server sent an unexpected response (${res.status}).`,
-      data?.error?.code ?? 'unexpected_response',
-      res.status,
-      data?.error?.field,
-    )
-  }
+  if (data === null) throw toError(res, null)
   return data as T
 }

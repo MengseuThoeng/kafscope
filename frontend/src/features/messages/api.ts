@@ -1,5 +1,5 @@
 import { infiniteQueryOptions, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
-import { api } from '@/lib/api'
+import { api, request } from '@/lib/api'
 
 /** Has either `text` or, for binary data, `base64`. */
 export interface Data {
@@ -91,4 +91,36 @@ export function useSendMessage(cluster: string, topic: string) {
       }),
     onSuccess: () => void client.invalidateQueries({ queryKey: ['cluster', cluster] }),
   })
+}
+
+export interface Exported {
+  file: Blob
+  name: string
+  messages: number
+  scanned: number
+  stopped: MessagePage['stopped']
+  /** How many offline partitions were left out. */
+  unavailable: number
+}
+
+/** Reads messages into a file. `query` holds the parameters of Browse. */
+export async function exportMessages(
+  cluster: string,
+  topic: string,
+  { query, format, limit }: { query: string; format: 'json' | 'csv'; limit: string },
+  signal: AbortSignal,
+): Promise<Exported> {
+  const params = new URLSearchParams(query)
+  params.set('format', format)
+  params.set('limit', limit)
+  const res = await request(`${messagesPath(cluster, topic)}/export?${params}`, { signal })
+  const count = (name: string) => Number(res.headers.get(`Kafscope-${name}`))
+  return {
+    file: await res.blob(),
+    name: res.headers.get('Content-Disposition')?.match(/filename="(.+)"/)?.[1] ?? `messages.${format}`,
+    messages: count('Messages'),
+    scanned: count('Scanned'),
+    stopped: res.headers.get('Kafscope-Stopped') as Exported['stopped'],
+    unavailable: count('Unavailable'),
+  }
 }

@@ -8,9 +8,11 @@ import type { Cluster } from '@/features/clusters/api'
 import { ClusterPage } from '@/features/clusters/cluster-page'
 import { clusterPath } from '@/features/clusters/current-cluster'
 import { topicQuery } from '@/features/topics/api'
+import { ApiError } from '@/lib/api'
 import { formatNumber, plural } from '@/lib/format'
 import { messagesQuery, type Message, type MessagePage } from './api'
 import { BrowseForm, readDraft, toParams } from './browse-form'
+import { ExportDialog } from './export-dialog'
 import { LiveTail } from './live-view'
 import { MessagePanel } from './message-panel'
 import { MessageTable, idOf } from './message-table'
@@ -78,6 +80,8 @@ function Browser({ clusterId, topic, onCopy }: BrowserProps) {
   const read = useInfiniteQuery({ ...options, enabled: query !== null })
   const details = useQuery({ ...topicQuery(clusterId, topic), refetchInterval: false })
   const [selected, setSelected] = useState<string>()
+  const [exporting, setExporting] = useState(false)
+  const whereError = read.error instanceof ApiError && read.error.field === 'where' ? read.error.message : undefined
 
   const messages = read.data?.pages.flatMap((p) => p.messages) ?? []
   const index = messages.findIndex((m) => idOf(m) === selected)
@@ -98,10 +102,15 @@ function Browser({ clusterId, topic, onCopy }: BrowserProps) {
         params={params}
         partitions={details.data?.partitionList.map((p) => p.id) ?? null}
         reading={read.isFetching}
+        whereError={whereError}
         onRead={start}
         onStop={() => void client.cancelQueries({ queryKey: options.queryKey })}
+        onExport={query === null || whereError ? undefined : () => setExporting(true)}
       />
-      {read.isError && !read.data ? (
+      {exporting && query !== null && (
+        <ExportDialog clusterId={clusterId} topic={topic} query={query} onClose={() => setExporting(false)} />
+      )}
+      {whereError ? null : read.isError && !read.data ? (
         <QueryError title="Can't read messages" query={read} />
       ) : !read.data ? (
         <p role="status" className="py-2 text-muted-foreground">
@@ -117,7 +126,7 @@ function Browser({ clusterId, topic, onCopy }: BrowserProps) {
             <p role="status" className="text-muted-foreground">
               {read.isFetching
                 ? 'Reading messages'
-                : summary(read.data.pages, messages.length, new URLSearchParams(query ?? '').has('search'))}
+                : summary(read.data.pages, messages.length, /(^|&)(search|where)=/.test(query ?? ''))}
             </p>
             {read.hasNextPage && !read.isFetching && (
               <Button variant="outline" onClick={() => void read.fetchNextPage()}>

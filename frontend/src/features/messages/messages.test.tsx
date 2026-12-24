@@ -136,3 +136,71 @@ test('warns about partitions that are offline and explains errors', async () => 
   open()
   await screen.findByText('It does not exist.')
 })
+
+test('searches by field, and explains mistakes next to it', async () => {
+  const user = userEvent.setup()
+  const bad = { error: { code: 'invalid_input', field: 'where', message: 'Enter a value to compare with.' } }
+  const requests = startServer([cluster()], {
+    [`${api}?`]: { body: messagePage([message(1, 'a')]) },
+    [`${api}?where=status+%3D`]: { status: 400, body: bad },
+    [`${api}?where=status+%3D+paid`]: { body: messagePage([message(2, 'b')], { scanned: 40 }) },
+  })
+  open()
+  await user.click(await screen.findByRole('button', { name: 'How to search by field' }))
+  await user.click(screen.getByRole('button', { name: 'status = paid' }))
+  const where = screen.getByLabelText<HTMLInputElement>('Where')
+  expect(where.value).toBe('status = paid')
+  await user.clear(where)
+  await user.type(where, 'status ={Enter}')
+  await screen.findByText(bad.error.message)
+  expect(where.getAttribute('aria-invalid')).toBe('true')
+  expect(screen.queryByRole('button', { name: 'Export' })).toBeNull()
+  await user.type(where, ' paid')
+  expect(screen.queryByText(bad.error.message)).toBeNull()
+  await user.keyboard('{Enter}')
+  await screen.findByText('Found 1 in 40 messages. That is everything.')
+  expect(requests.some((r) => r.route === `${api}?where=status+%3D+paid`)).toBe(true)
+})
+
+test('exports what Browse shows, and says why it stopped', async () => {
+  const user = userEvent.setup()
+  startServer([cluster({ name: 'Prod' })], { [`${api}?where=a+%3D+1`]: { body: messagePage([message(1, 'a')]) } })
+  const server = fetch
+  const urls: string[] = []
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (!url.includes('/export?')) return server(url, init)
+    urls.push(url)
+    if (urls.length === 1) {
+      return Response.json({ error: { code: 'invalid_input', field: 'limit', message: 'Too large together.' } }, { status: 400 })
+    }
+    return new Response('x', {
+      headers: {
+        'Content-Disposition': 'attachment; filename="orders.csv"',
+        'Kafscope-Messages': '12',
+        'Kafscope-Scanned': '50000',
+        'Kafscope-Stopped': 'scan_limit',
+        'Kafscope-Unavailable': '1',
+      },
+    })
+  })
+  const saved: string[] = []
+  URL.createObjectURL = () => 'blob:x'
+  URL.revokeObjectURL = () => {}
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    saved.push(this.download)
+  })
+  open('/c/c1/messages/orders?where=a+%3D+1')
+  await user.click(await screen.findByRole('button', { name: 'Export' }))
+  const dialog = within(screen.getByRole('dialog'))
+  dialog.getByText('Prod')
+  dialog.getByText(/newest first, where a = 1/)
+  await user.selectOptions(dialog.getByLabelText('Format'), 'csv')
+  await user.click(dialog.getByRole('button', { name: 'Export' }))
+  await dialog.findByText('Too large together.')
+  expect(saved).toEqual([])
+  await user.click(dialog.getByRole('button', { name: 'Export' }))
+  await dialog.findByText(/Exported 12 messages. It stopped after searching 50,000, .* 1 offline partition could not be read/)
+  expect(saved).toEqual(['orders.csv'])
+  expect(urls[1]).toMatch(/where=a\+%3D\+1&format=csv&limit=1000$/)
+  click.mockRestore()
+})

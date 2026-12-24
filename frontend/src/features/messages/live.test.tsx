@@ -102,3 +102,15 @@ test('stops on errors and restarts with new filters', async () => {
   expect(streams.at(-1)!.url).toBe('/api/v1/clusters/c1/topics/orders/messages/live?search=paid')
   expect(streams).toHaveLength(3)
 })
+
+test('watches for messages by field, applied with Enter', async () => {
+  const user = userEvent.setup()
+  const { streams, send } = startStreams()
+  open()
+  await screen.findByText('Connecting')
+  await send('ready', { unavailable: [] })
+  await user.type(screen.getByLabelText('Where'), 'status = paid{Enter}')
+  await vi.waitFor(() => expect(streams.at(-1)!.url).toContain('where=status+%3D+paid'))
+  await send('ready', { unavailable: [] })
+  await screen.findByText('New messages that match the search show up here as they arrive.')
+})
