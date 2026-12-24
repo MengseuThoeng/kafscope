@@ -10,6 +10,7 @@ services:
     environment:
       KAFSCOPE_CLUSTERS_0_NAME: Local
       KAFSCOPE_CLUSTERS_0_BOOTSTRAP_SERVERS: kafka:9092
+      KAFSCOPE_CLUSTERS_0_SCHEMA_REGISTRY_URL: http://schema-registry:8081
     volumes: ["kafscope-data:/data"]
     # Docker Desktop has this name built in, Linux needs it here.
     extra_hosts: ["host.docker.internal:host-gateway"]
@@ -43,6 +44,24 @@ services:
       timeout: 2s
       retries: 30
 
+  # Karapace is an open-source Schema Registry. It keeps the schemas in Kafka.
+  schema-registry:
+    image: ghcr.io/aiven-open/karapace:6.2.4
+    entrypoint: ["python3", "-m", "karapace"]
+    ports: ["127.0.0.1:28081:8081"]
+    environment:
+      KARAPACE_KARAPACE_REGISTRY: "true"
+      KARAPACE_BOOTSTRAP_URI: kafka:9092
+      KARAPACE_HOST: 0.0.0.0
+      KARAPACE_PORT: 8081
+      KARAPACE_ADVERTISED_HOSTNAME: schema-registry
+      KARAPACE_ADVERTISED_PROTOCOL: http
+      KARAPACE_REPLICATION_FACTOR: 1
+      KARAPACE_LOG_LEVEL: WARNING
+    depends_on:
+      kafka:
+        condition: service_healthy
+
   # Fills an empty cluster with sample topics, then exits.
   seed:
     image: apache/kafka:4.4.0
@@ -51,6 +70,7 @@ services:
         condition: service_healthy
     environment:
       BOOTSTRAP: kafka:9092
+      REGISTRY: http://schema-registry:8081
       KAFKA_HEAP_OPTS: -Xms64m -Xmx256m
     volumes: ["./docker/seed.sh:/seed.sh:ro"]
     entrypoint: ["bash", "/seed.sh"]

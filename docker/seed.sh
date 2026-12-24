@@ -1,13 +1,8 @@
 #!/usr/bin/env bash
 # Creates sample topics, messages and a consumer group with some lag.
-# Does nothing when the last step of an earlier run already finished.
+# Skips what an earlier run already finished.
 set -euo pipefail
 cd /opt/kafka/bin
-
-if ./kafka-consumer-groups.sh --bootstrap-server "$BOOTSTRAP" --list | grep -qx order-service; then
-  echo "Sample data is already there."
-  exit 0
-fi
 
 create() {
   local name=$1 partitions=$2; shift 2
@@ -21,37 +16,80 @@ produce() {
     --reader-property parse.headers=true --reader-property parse.key=true
 }
 
-create orders 6
-create payments 3
-create user-profiles 3 --config cleanup.policy=compact
-create app-logs 1 --config retention.ms=86400000
+# Avro messages with a schema in the Schema Registry.
+seed_shipments() {
+  local schema answer id prefix
+  schema='{"type":"record","name":"Shipment","namespace":"kafscope.sample","fields":[{"name":"trackingCode","type":"string"},{"name":"orderId","type":"string"},{"name":"carrier","type":"string"},{"name":"status","type":{"type":"enum","name":"Status","symbols":["PACKED","IN_TRANSIT","DELIVERED"]}},{"name":"parcels","type":"int"},{"name":"note","type":["null","string"],"default":null}]}'
+  # Before it knows that it is the primary, the registry forwards new schemas to
+  # itself until they time out.
+  for _ in $(seq 1 60); do
+    if ! wget -T 3 -qO- "$REGISTRY/_health" 2>/dev/null | grep -q '"schema_registry_is_primary": *true'; then
+      sleep 1
+      continue
+    fi
+    answer=$(wget -T 10 -qO- --header 'Content-Type: application/vnd.schemaregistry.v1+json' \
+      --post-data "{\"schema\":\"${schema//\"/\\\"}\"}" "$REGISTRY/subjects/shipments-value/versions" 2>/dev/null) && break
+    sleep 1
+  done
+  id=$(sed -n 's/.*"id": *\([0-9]*\).*/\1/p' <<<"${answer:-}")
+  if [ -z "$id" ]; then
+    echo "The Schema Registry did not answer, so there is no topic with Avro messages."
+    return
+  fi
+  # A zero byte and the schema ID, then the fields. The console producer reads
+  # lines of text, so no field may hold a line break or a byte above 127.
+  prefix=$(printf '\\x00\\x%02x\\x%02x\\x%02x\\x%02x' $((id >> 24 & 255)) $((id >> 16 & 255)) $((id >> 8 & 255)) $((id & 255)))
+  text() { printf '\\x%02x%s' $((${#1} * 2)) "$1"; }
 
-statuses=(created paid packed shipped delivered)
-currencies=(USD EUR KHR)
-levels=(INFO INFO INFO WARN ERROR)
+  create shipments 3
+  local carriers=(DHL UPS Maersk) i note
+  for i in $(seq 1 60); do
+    note='\x00'
+    [ $((i % 4)) = 0 ] && note="\\x02$(text 'Leave at the door')"
+    printf 'source:warehouse\torder-%d\t%b\n' "$i" \
+      "$prefix$(text "$(printf 'TRK-%04d' "$i")")$(text "order-$i")$(text "${carriers[i % 3]}")$(printf '\\x%02x\\x%02x' $((i % 3 * 2)) $((i % 4 * 2 + 2)))$note"
+  done | produce shipments
+}
 
-for i in $(seq 1 500); do
-  printf 'source:web,trace-id:tr-%05d\torder-%d\t{"orderId":%d,"customerId":%d,"status":"%s","total":%d.%02d,"items":[{"sku":"SKU-%d","qty":%d}]}\n' \
-    "$i" "$((i % 120))" "$i" "$((i % 40))" "${statuses[i % 5]}" "$((i % 300 + 5))" "$((i % 100))" "$((i % 25))" "$((i % 4 + 1))"
-done | produce orders
+seed_main() {
+  create orders 6
+  create payments 3
+  create user-profiles 3 --config cleanup.policy=compact
+  create app-logs 1 --config retention.ms=86400000
 
-for i in $(seq 1 200); do
-  printf 'source:billing\torder-%d\t{"paymentId":"pay-%d","orderId":%d,"currency":"%s","amount":%d}\n' \
-    "$((i % 120))" "$i" "$i" "${currencies[i % 3]}" "$((i % 300 + 5))"
-done | produce payments
+  statuses=(created paid packed shipped delivered)
+  currencies=(USD EUR KHR)
+  levels=(INFO INFO INFO WARN ERROR)
 
-for i in $(seq 1 40); do
-  printf 'source:accounts\tuser-%d\t{"id":%d,"name":"User %d","plan":"%s"}\n' \
-    "$i" "$i" "$i" "$([ $((i % 3)) = 0 ] && echo pro || echo free)"
-done | produce user-profiles
+  for i in $(seq 1 500); do
+    printf 'source:web,trace-id:tr-%05d\torder-%d\t{"orderId":%d,"customerId":%d,"status":"%s","total":%d.%02d,"items":[{"sku":"SKU-%d","qty":%d}]}\n' \
+      "$i" "$((i % 120))" "$i" "$((i % 40))" "${statuses[i % 5]}" "$((i % 300 + 5))" "$((i % 100))" "$((i % 25))" "$((i % 4 + 1))"
+  done | produce orders
 
-for i in $(seq 1 300); do
-  printf 'host:app-%d\tapp-%d\t%s request %d handled in %dms\n' \
-    "$((i % 3))" "$((i % 3))" "${levels[i % 5]}" "$i" "$((i % 90 + 3))"
-done | produce app-logs
+  for i in $(seq 1 200); do
+    printf 'source:billing\torder-%d\t{"paymentId":"pay-%d","orderId":%d,"currency":"%s","amount":%d}\n' \
+      "$((i % 120))" "$i" "$i" "${currencies[i % 3]}" "$((i % 300 + 5))"
+  done | produce payments
 
-# Read only part of the topic so the group shows lag.
-./kafka-console-consumer.sh --bootstrap-server "$BOOTSTRAP" --topic orders \
-  --group order-service --from-beginning --max-messages 320 --timeout-ms 20000 >/dev/null
+  for i in $(seq 1 40); do
+    printf 'source:accounts\tuser-%d\t{"id":%d,"name":"User %d","plan":"%s"}\n' \
+      "$i" "$i" "$i" "$([ $((i % 3)) = 0 ] && echo pro || echo free)"
+  done | produce user-profiles
 
+  for i in $(seq 1 300); do
+    printf 'host:app-%d\tapp-%d\t%s request %d handled in %dms\n' \
+      "$((i % 3))" "$((i % 3))" "${levels[i % 5]}" "$i" "$((i % 90 + 3))"
+  done | produce app-logs
+
+  # Read only part of the topic so the group shows lag.
+  ./kafka-console-consumer.sh --bootstrap-server "$BOOTSTRAP" --topic orders \
+    --group order-service --from-beginning --max-messages 320 --timeout-ms 20000 >/dev/null
+}
+
+if ! ./kafka-consumer-groups.sh --bootstrap-server "$BOOTSTRAP" --list | grep -qx order-service; then
+  seed_main
+fi
+if [ -n "${REGISTRY:-}" ] && ! ./kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --list | grep -qx shipments; then
+  seed_shipments
+fi
 echo "Sample data is ready."
