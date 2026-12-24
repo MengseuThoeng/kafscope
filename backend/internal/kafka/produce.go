@@ -146,15 +146,7 @@ func (c *Client) Produce(ctx context.Context, topic string, m Outgoing) (Sent, e
 	if err := learnPartitions(ctx, prod, t); err != nil {
 		return Sent{}, err
 	}
-	r := &kgo.Record{Topic: topic, Key: m.Key, Value: m.Value, Context: ctx}
-	if m.Partition != nil {
-		r.Partition = *m.Partition
-		r.Context = context.WithValue(ctx, manualKey{}, true)
-	}
-	for _, h := range m.Headers {
-		r.Headers = append(r.Headers, kgo.RecordHeader{Key: h.Key, Value: h.Value})
-	}
-	res := prod.ProduceSync(ctx, r)
+	res := prod.ProduceSync(ctx, toRecord(ctx, topic, m))
 	if err := res.FirstErr(); err != nil {
 		return Sent{}, err
 	}
@@ -163,4 +155,16 @@ func (c *Client) Produce(ctx context.Context, topic string, m Outgoing) (Sent, e
 	}
 	out := res[0].Record
 	return Sent{Partition: out.Partition, Offset: out.Offset, Time: out.Timestamp}, nil
+}
+
+func toRecord(ctx context.Context, topic string, m Outgoing) *kgo.Record {
+	r := &kgo.Record{Topic: topic, Key: m.Key, Value: m.Value, Context: ctx}
+	if m.Partition != nil {
+		r.Partition = *m.Partition
+		r.Context = context.WithValue(ctx, manualKey{}, true)
+	}
+	for _, h := range m.Headers {
+		r.Headers = append(r.Headers, kgo.RecordHeader{Key: h.Key, Value: h.Value})
+	}
+	return r
 }

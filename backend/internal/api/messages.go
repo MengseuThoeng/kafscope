@@ -30,6 +30,17 @@ type messageResponse struct {
 	Key       *dataResponse    `json:"key"`       // null if there is none
 	Value     *dataResponse    `json:"value"`     // null for a deletion
 	Headers   []headerResponse `json:"headers"`
+	// Failure is there if the headers say why an application gave up on this message.
+	Failure *failureResponse `json:"failure,omitempty"`
+}
+
+type failureResponse struct {
+	Topic     string `json:"topic"`
+	Partition *int32 `json:"partition"`
+	Offset    *int64 `json:"offset"`
+	Error     string `json:"error"`
+	Exception string `json:"exception"`
+	Consumer  string `json:"consumer"`
 }
 
 type headerResponse struct {
@@ -82,6 +93,10 @@ func toMessage(m kafka.Message) messageResponse {
 	out := messageResponse{
 		Partition: m.Partition, Offset: m.Offset, Timestamp: m.Time.UnixMilli(),
 		Key: toData(m.Key), Value: toData(m.Value), Headers: make([]headerResponse, len(m.Headers)),
+	}
+	if m.Failure != nil {
+		f := failureResponse(*m.Failure)
+		out.Failure = &f
 	}
 	for i, h := range m.Headers {
 		out.Headers[i] = headerResponse{h.Key, toData(h.Value)}

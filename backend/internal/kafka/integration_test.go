@@ -553,4 +553,29 @@ func testProduce(t *testing.T, server func(string) string) {
 	if _, err := cl.Produce(ctx, "users", Outgoing{Key: []byte("u2"), Value: big}); !errors.Is(err, kerr.MessageTooLarge) {
 		t.Errorf("too large: %v", err)
 	}
+
+	// Together they are one batch, which Kafka refuses, but only two are at fault.
+	targets, _, err := cl.Targets(ctx, []string{"users"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	zero := int32(0)
+	message := func(key, value []byte) Directed {
+		return Directed{targets["users"], Outgoing{Partition: &zero, Key: key, Value: value}}
+	}
+	errs, err := cl.ProduceAll(ctx, []Directed{
+		message([]byte("a"), []byte("1")), message(nil, []byte("2")), message([]byte("b"), big), message([]byte("c"), big[:1500]), message([]byte("d"), big[:1500]),
+	})
+	if err != nil || errs[0] != nil || !errors.Is(errs[1], kerr.InvalidRecord) || !errors.Is(errs[2], kerr.MessageTooLarge) || errs[3] != nil || errs[4] != nil {
+		t.Errorf("sending many: %v, %v", errs, err)
+	}
+	end, err := cl.adm.ListEndOffsets(ctx, "users")
+	if err != nil {
+		t.Fatal(err)
+	}
+	last, _ := end.Lookup("users", 0)
+	stored, err := cl.ReadAt(ctx, "users", []Position{{0, last.Offset - 1}, {0, last.Offset}, {0, last.Offset - 3}})
+	if err != nil || len(stored) != 2 || string(stored[0].Key) != "a" || string(stored[1].Key) != "d" {
+		t.Errorf("read back %d, %v", len(stored), err)
+	}
 }

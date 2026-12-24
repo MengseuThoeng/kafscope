@@ -39,6 +39,8 @@ type Message struct {
 	Key       Data
 	Value     Data
 	Headers   []Header
+	// Failure is nil unless this is a dead letter with headers that say why.
+	Failure *Failure
 }
 
 type Header struct {
@@ -442,6 +444,7 @@ func toMessage(r *kgo.Record, maxBytes, maxHeader int) Message {
 	m := Message{
 		Partition: r.Partition, Offset: r.Offset, Time: r.Timestamp,
 		Key: toData(r.Key, maxBytes), Value: toData(r.Value, maxBytes),
+		Failure: toFailure(r.Headers),
 	}
 	for _, h := range r.Headers {
 		m.Headers = append(m.Headers, Header{h.Key, toData(h.Value, maxHeader)})
