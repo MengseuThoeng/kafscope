@@ -51,6 +51,27 @@ seed_shipments() {
   done | produce shipments
 }
 
+# Some payments again, as Spring leaves them when an application gave up.
+seed_dead_letters() {
+  local lines errors classes i=0 n part offset key value
+  lines=$(./kafka-console-consumer.sh --bootstrap-server "$BOOTSTRAP" --topic payments --from-beginning \
+    --max-messages 200 --timeout-ms 10000 --formatter-property print.partition=true \
+    --formatter-property print.offset=true --formatter-property print.key=true 2>/dev/null | awk 'NR % 14 == 0') || true
+  [ -n "$lines" ] || return 0
+
+  errors=('Card service did not answer within 5000 ms' 'Account is locked' 'Unknown currency KHR')
+  classes=(java.net.SocketTimeoutException com.example.billing.AccountLockedException com.example.billing.UnknownCurrencyException)
+  create payments.DLT 1
+  while IFS=$'\t' read -r part offset key value; do
+    n=$((i++ % 2))
+    [[ $value == *KHR* ]] && n=2
+    printf 'source:billing,%s:payments,%s:%d,%s:%d,%s:billing-service,%s:%s,%s:%s\t%s\t%s\n' \
+      kafka_dlt-original-topic kafka_dlt-original-partition "${part#Partition:}" \
+      kafka_dlt-original-offset "${offset#Offset:}" kafka_dlt-original-consumer-group \
+      kafka_dlt-exception-fqcn "${classes[n]}" kafka_dlt-exception-message "${errors[n]}" "$key" "$value"
+  done <<<"$lines" | produce payments.DLT
+}
+
 seed_main() {
   create orders 6
   create payments 3
@@ -88,6 +109,9 @@ seed_main() {
 
 if ! ./kafka-consumer-groups.sh --bootstrap-server "$BOOTSTRAP" --list | grep -qx order-service; then
   seed_main
+fi
+if ! ./kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --list | grep -qx payments.DLT; then
+  seed_dead_letters
 fi
 if [ -n "${REGISTRY:-}" ] && ! ./kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --list | grep -qx shipments; then
   seed_shipments
