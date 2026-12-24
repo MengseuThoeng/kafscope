@@ -34,6 +34,8 @@ type Status struct {
 	Warnings []string
 	// Registry is true if the cluster has a Schema Registry and it answered.
 	Registry bool
+	// Connect is true if the cluster has Kafka Connect and all of it answered.
+	Connect bool
 }
 
 // Check connects with a short-lived client and reports what is wrong, if

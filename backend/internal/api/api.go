@@ -25,6 +25,7 @@ type Options struct {
 	Topics   *service.Topics
 	Messages *service.Messages
 	Groups   *service.Groups
+	Connect  *service.Connect
 	// AllowedHosts are host names the API answers to besides localhost and IPs.
 	AllowedHosts []string
 }
@@ -55,6 +56,7 @@ func New(opts Options) http.Handler {
 			produceRoutes(r, opts.Messages)
 			resendRoutes(r, opts.Messages)
 			groupRoutes(r, opts.Groups)
+			connectRoutes(r, opts.Connect)
 		})
 	})
 

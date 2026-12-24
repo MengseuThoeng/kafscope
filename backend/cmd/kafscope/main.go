@@ -101,6 +101,7 @@ func run() error {
 			Topics:       service.NewTopics(conns),
 			Messages:     service.NewMessages(conns),
 			Groups:       service.NewGroups(conns),
+			Connect:      service.NewConnect(conns),
 			AllowedHosts: cfg.AllowedHosts,
 		}),
 		// No WriteTimeout: live streams stay open for as long as the page does.

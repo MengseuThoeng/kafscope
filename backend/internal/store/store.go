@@ -44,23 +44,32 @@ type Store struct {
 // settings and secrets are the stored form of a cluster, kept apart from the
 // domain type so that renaming a Go field can't break saved data.
 type settings struct {
-	BootstrapServers []string `json:"bootstrapServers"`
-	ReadOnly         bool     `json:"readOnly"`
-	Color            string   `json:"color,omitempty"`
-	TLSEnabled       bool     `json:"tlsEnabled"`
-	TLSSkipVerify    bool     `json:"tlsSkipVerify"`
-	CACert           string   `json:"caCert,omitempty"`
-	ClientCert       string   `json:"clientCert,omitempty"`
-	SASLMechanism    string   `json:"saslMechanism,omitempty"`
-	SASLUsername     string   `json:"saslUsername,omitempty"`
-	RegistryURL      string   `json:"registryUrl,omitempty"`
-	RegistryUsername string   `json:"registryUsername,omitempty"`
+	BootstrapServers []string  `json:"bootstrapServers"`
+	ReadOnly         bool      `json:"readOnly"`
+	Color            string    `json:"color,omitempty"`
+	TLSEnabled       bool      `json:"tlsEnabled"`
+	TLSSkipVerify    bool      `json:"tlsSkipVerify"`
+	CACert           string    `json:"caCert,omitempty"`
+	ClientCert       string    `json:"clientCert,omitempty"`
+	SASLMechanism    string    `json:"saslMechanism,omitempty"`
+	SASLUsername     string    `json:"saslUsername,omitempty"`
+	RegistryURL      string    `json:"registryUrl,omitempty"`
+	RegistryUsername string    `json:"registryUsername,omitempty"`
+	Connect          []connect `json:"connect,omitempty"`
+}
+
+type connect struct {
+	Name     string `json:"name"`
+	URL      string `json:"url"`
+	Username string `json:"username,omitempty"`
 }
 
 type secrets struct {
 	ClientKey        string `json:"clientKey,omitempty"`
 	SASLPassword     string `json:"saslPassword,omitempty"`
 	RegistryPassword string `json:"registryPassword,omitempty"`
+	// ConnectPasswords are in the order of settings.Connect.
+	ConnectPasswords []string `json:"connectPasswords,omitempty"`
 }
 
 // Open opens or creates the database in dir. secret may be empty, see loadKey.
@@ -181,20 +190,36 @@ func (s *Store) scan(row interface{ Scan(...any) error }) (cluster.Cluster, erro
 		Mechanism: cluster.Mechanism(plain.SASLMechanism), Username: plain.SASLUsername, Password: private.SASLPassword,
 	}
 	c.SchemaRegistry = cluster.SchemaRegistry{URL: plain.RegistryURL, Username: plain.RegistryUsername, Password: private.RegistryPassword}
+	for i, k := range plain.Connect {
+		item := cluster.Connect{Name: k.Name, URL: k.URL, Username: k.Username}
+		if i < len(private.ConnectPasswords) {
+			item.Password = private.ConnectPasswords[i]
+		}
+		c.Connect = append(c.Connect, item)
+	}
 	return c, nil
 }
 
 func (s *Store) encode(c cluster.Cluster) (string, []byte, error) {
+	var (
+		connects  []connect
+		passwords []string
+	)
+	for _, k := range c.Connect {
+		connects = append(connects, connect{Name: k.Name, URL: k.URL, Username: k.Username})
+		passwords = append(passwords, k.Password)
+	}
 	plain, err := json.Marshal(settings{
 		BootstrapServers: c.BootstrapServers, ReadOnly: c.ReadOnly, Color: string(c.Color),
 		TLSEnabled: c.TLS.Enabled, TLSSkipVerify: c.TLS.SkipVerify, CACert: c.TLS.CACert, ClientCert: c.TLS.ClientCert,
 		SASLMechanism: string(c.SASL.Mechanism), SASLUsername: c.SASL.Username,
 		RegistryURL: c.SchemaRegistry.URL, RegistryUsername: c.SchemaRegistry.Username,
+		Connect: connects,
 	})
 	if err != nil {
 		return "", nil, err
 	}
-	private, err := json.Marshal(secrets{ClientKey: c.TLS.ClientKey, SASLPassword: c.SASL.Password, RegistryPassword: c.SchemaRegistry.Password})
+	private, err := json.Marshal(secrets{ClientKey: c.TLS.ClientKey, SASLPassword: c.SASL.Password, RegistryPassword: c.SchemaRegistry.Password, ConnectPasswords: passwords})
 	if err != nil {
 		return "", nil, err
 	}

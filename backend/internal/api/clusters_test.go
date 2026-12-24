@@ -53,8 +53,9 @@ func TestClusterLifecycle(t *testing.T) {
 		t.Fatalf("an empty list should be [], got %s", got)
 	}
 
-	created := call("POST", "", `{"name":"Prod","bootstrapServers":["a:1"],"sasl":{"mechanism":"PLAIN","username":"u","password":"hunter2"},"schemaRegistry":{"url":"http://127.0.0.1:1","username":"u","password":"hunter2"}}`, 201)
+	created := call("POST", "", `{"name":"Prod","bootstrapServers":["a:1"],"sasl":{"mechanism":"PLAIN","username":"u","password":"hunter2"},"schemaRegistry":{"url":"http://127.0.0.1:1","username":"u","password":"hunter2"},"connect":[{"url":"http://127.0.0.1:2","username":"u","password":"hunter2"}]}`, 201)
 	wantIn(created, `"schemaRegistry":{"url":"http://127.0.0.1:1","username":"u","hasPassword":true}`)
+	wantIn(created, `"connect":[{"name":"127.0.0.1","url":"http://127.0.0.1:2","username":"u","hasPassword":true}]`)
 	var c clusterResponse
 	if err := json.Unmarshal([]byte(created), &c); err != nil {
 		t.Fatal(err)
@@ -67,6 +68,7 @@ func TestClusterLifecycle(t *testing.T) {
 	wantIn(call("GET", "/"+c.ID+"/status", "", 200), `"brokers":3,"warnings":[],"schemaRegistry":false`)
 
 	wantIn(call("POST", "/test", `{"bootstrapServers":["a:1"],"schemaRegistry":{"url":"http://127.0.0.1:1"}}`, 200), "Can't connect to the Schema Registry")
+	wantIn(call("POST", "/test", `{"bootstrapServers":["a:1"],"connect":[{"name":"Sinks","url":"http://127.0.0.1:1"}]}`, 200), "Can't connect to Kafka Connect (Sinks)")
 	wantIn(call("POST", "/test", `{"bootstrapServers":["down:1"]}`, 502), "It is down.")
 	wantIn(call("POST", "", `{"name":"x","bootstrapServers":["a"]}`, 400), `"field":"bootstrapServers"`)
 	wantIn(call("POST", "", `{"name":"renamed","bootstrapServers":["a:1"]}`, 409), `"field":"name"`)

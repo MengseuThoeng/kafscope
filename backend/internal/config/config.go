@@ -15,7 +15,10 @@ import (
 	"github.com/MengseuThoeng/kafscope/backend/internal/cluster"
 )
 
-const maxEnvClusters = 100
+const (
+	maxEnvClusters = 100
+	maxEnvConnect  = 20
+)
 
 type Config struct {
 	// Addr is the host:port the server listens on.
@@ -146,6 +149,15 @@ func loadCluster(get func(string) string) (cluster.Cluster, error) {
 			Password: get("SCHEMA_REGISTRY_PASSWORD"),
 		},
 		Managed: true,
+	}
+	for i := range maxEnvConnect {
+		prefix := fmt.Sprintf("CONNECT_%d_", i)
+		if get(prefix+"URL") != "" {
+			c.Connect = append(c.Connect, cluster.Connect{
+				Name: get(prefix + "NAME"), URL: get(prefix + "URL"),
+				Username: get(prefix + "USERNAME"), Password: get(prefix + "PASSWORD"),
+			})
+		}
 	}
 	if len(errs) > 0 {
 		return c, errors.Join(errs...)

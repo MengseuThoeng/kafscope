@@ -31,6 +31,8 @@ type Client struct {
 	opts []kgo.Opt
 	// registry is nil if the cluster has no Schema Registry.
 	registry *registry
+	// connect holds the Kafka Connect clusters by name.
+	connect map[string]*connectServer
 
 	mu     sync.Mutex
 	prod   *kgo.Client // started by producer
@@ -79,6 +81,10 @@ func (p *Pool) Get(c cluster.Cluster) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	connect, err := newConnect(c)
+	if err != nil {
+		return nil, err
+	}
 	dialer := newSkipDialer(netDialer(tlsCfg))
 	opts := append(clientOptions(c),
 		kgo.Dialer(dialer.Dial),
@@ -93,7 +99,7 @@ func (p *Pool) Get(c cluster.Cluster) (*Client, error) {
 	if ok {
 		old.client.close()
 	}
-	client := &Client{kgo: cl, adm: kadm.NewClient(cl), opts: opts, registry: schemas}
+	client := &Client{kgo: cl, adm: kadm.NewClient(cl), opts: opts, registry: schemas, connect: connect}
 	p.clients[c.ID] = pooled{c, client}
 	return client, nil
 }

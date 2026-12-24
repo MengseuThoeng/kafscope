@@ -25,6 +25,8 @@ type Cluster struct {
 	SASL  SASL
 	// SchemaRegistry is optional. It says how to read Avro and Protobuf data.
 	SchemaRegistry SchemaRegistry
+	// Connect holds the Kafka Connect clusters that work with this one.
+	Connect []Connect
 	// Managed clusters come from environment variables and can't be edited in the UI.
 	Managed bool
 }
@@ -67,6 +69,19 @@ type SchemaRegistry struct {
 	Password string
 }
 
+// Connect is the address of a Kafka Connect worker. The other workers of its
+// cluster are reached through it. It uses the TLS settings of the cluster, and
+// without a Username there is no login.
+type Connect struct {
+	// Name tells several apart. It is the host of the URL if left empty.
+	Name     string
+	URL      string
+	Username string
+	Password string
+}
+
+const maxConnect = 20
+
 // FieldError is a validation error for one field, named as in the API.
 type FieldError struct {
 	Field   string
@@ -105,6 +120,19 @@ func (c *Cluster) Normalize() {
 	}
 	if r.URL == "" {
 		*r = SchemaRegistry{}
+	}
+	c.Connect = slices.Clone(c.Connect)
+	for i := range c.Connect {
+		k := &c.Connect[i]
+		k.URL = strings.TrimRight(strings.TrimSpace(k.URL), "/")
+		if k.Username = strings.TrimSpace(k.Username); k.Username == "" {
+			k.Password = ""
+		}
+		if k.Name = strings.TrimSpace(k.Name); k.Name == "" {
+			if u, err := url.Parse(k.URL); err == nil {
+				k.Name = u.Hostname()
+			}
+		}
 	}
 }
 
@@ -145,22 +173,47 @@ func (c *Cluster) ValidateConnection() error {
 			return invalid("tls.clientCert", "The client certificate and key are not a valid PEM pair.")
 		}
 	}
-	return c.SchemaRegistry.validate()
+	if r := c.SchemaRegistry; r.URL != "" {
+		if err := validateServer("schemaRegistry", "http://localhost:8081", r.URL, r.Username, r.Password); err != nil {
+			return err
+		}
+	}
+	return c.validateConnect()
 }
 
-func (r SchemaRegistry) validate() error {
-	if r.URL == "" {
-		return nil
+func (c *Cluster) validateConnect() error {
+	if len(c.Connect) > maxConnect {
+		return invalid("connect", "Use at most "+strconv.Itoa(maxConnect)+" Kafka Connect addresses.")
 	}
-	u, err := url.Parse(r.URL)
+	names := map[string]bool{}
+	for i, k := range c.Connect {
+		field := "connect." + strconv.Itoa(i)
+		if err := validateServer(field, "http://localhost:8083", k.URL, k.Username, k.Password); err != nil {
+			return err
+		}
+		name := strings.ToLower(k.Name)
+		switch {
+		case utf8.RuneCountInString(name) > 60:
+			return invalid(field+".name", "Use a name of 60 characters or fewer.")
+		case names[name]:
+			return invalid(field+".name", "Another Kafka Connect address already has this name. Give each its own.")
+		}
+		names[name] = true
+	}
+	return nil
+}
+
+// validateServer checks the address and login of an HTTP server.
+func validateServer(field, example, address, username, password string) error {
+	u, err := url.Parse(address)
 	switch {
 	case err != nil, u.Scheme != "http" && u.Scheme != "https", u.Hostname() == "", u.RawQuery != "", u.Fragment != "":
-		return invalid("schemaRegistry.url", "Enter an address such as http://localhost:8081.")
+		return invalid(field+".url", "Enter an address such as "+example+".")
 	case u.User != nil:
 		// The address is shown in the UI, so it must not hold a password.
-		return invalid("schemaRegistry.url", "Leave the login out of the address, and use the fields for the username and password.")
-	case r.Username != "" && r.Password == "":
-		return invalid("schemaRegistry.password", "Enter a password.")
+		return invalid(field+".url", "Leave the login out of the address, and use the fields for the username and password.")
+	case username != "" && password == "":
+		return invalid(field+".password", "Enter a password.")
 	}
 	return nil
 }

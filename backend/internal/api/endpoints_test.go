@@ -27,12 +27,12 @@ func TestClusterEndpoints(t *testing.T) {
 	defer st.Close()
 	pool := kafka.NewPool()
 	defer pool.Close()
-	clusters := service.NewClusters([]cluster.Cluster{{ID: "k", Name: "K", BootstrapServers: k.ListenAddrs()}}, st, kafka.Check)
+	clusters := service.NewClusters([]cluster.Cluster{{ID: "k", Name: "K", BootstrapServers: k.ListenAddrs(), Connect: []cluster.Connect{{Name: "main", URL: "http://127.0.0.1:1"}}}}, st, kafka.Check)
 	conns := service.NewConnections(clusters, pool)
 	h := New(Options{
 		UI: http.NotFoundHandler(), Clusters: clusters,
 		Brokers: service.NewBrokers(conns), Topics: service.NewTopics(conns), Messages: service.NewMessages(conns),
-		Groups: service.NewGroups(conns),
+		Groups: service.NewGroups(conns), Connect: service.NewConnect(conns),
 	})
 	for _, tc := range []struct {
 		method, path, body, want string
@@ -91,6 +91,11 @@ func TestClusterEndpoints(t *testing.T) {
 		{"POST", "k/groups/nope/reset/preview", `{"to":"later"}`, `"field":"to"`, 400},
 		{"POST", "k/groups/nope/reset", `{"to":"latest","confirm":"x"}`, `"field":"confirm"`, 400},
 		{"DELETE", "k/groups/nope", `{"confirm":"nope"}`, "group_not_found", 404},
+		{"GET", "k/connectors?sort=state", "", `{"connectors":[],"total":0,"failed":0,"page":1,"pageSize":50,"problems":["Can't connect to Kafka Connect (main)`, 200},
+		{"GET", "k/connectors/nope/a%2Fb", "", "connector_not_found", 404},
+		{"GET", "k/connectors/main/a%2Fb", "", "connect_error", 502},
+		{"POST", "k/connectors/main/a/explode", "", "invalid_input", 400},
+		{"POST", "k/connectors/main/a/tasks/x/restart", "", "invalid_input", 400},
 		{"DELETE", "k/topics/a.b", `{}`, `"field":"confirm"`, 400},
 		{"DELETE", "k/topics/a.b", `{"confirm":"a.b"}`, "", 204},
 		{"GET", "k/topics/a.b", "", "topic_not_found", 404},

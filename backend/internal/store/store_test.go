@@ -18,6 +18,7 @@ func sample() cluster.Cluster {
 		TLS:            cluster.TLS{Enabled: true, SkipVerify: true, CACert: "ca", ClientCert: "cert", ClientKey: "top-secret-key"},
 		SASL:           cluster.SASL{Mechanism: cluster.Plain, Username: "user", Password: "top-secret-password"},
 		SchemaRegistry: cluster.SchemaRegistry{URL: "http://sr:8081", Username: "reg", Password: "top-secret-password"},
+		Connect:        []cluster.Connect{{Name: "a", URL: "http://a"}, {Name: "b", URL: "http://b", Username: "u", Password: "top-secret-password"}},
 	}
 }
 

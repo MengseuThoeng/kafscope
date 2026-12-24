@@ -170,3 +170,36 @@ func TestRegistryPasswordIsKeptWhenSafe(t *testing.T) {
 		}
 	}
 }
+
+func TestConnectPasswordIsKeptWhenSafe(t *testing.T) {
+	s := setup(t)
+	secret := "secret"
+	in := ClusterInput{ConnectPasswords: []*string{nil, &secret}, Cluster: cluster.Cluster{
+		Name: "Con", BootstrapServers: []string{"a:9092"},
+		Connect: []cluster.Connect{{URL: "https://a"}, {URL: "https://b", Username: "u"}},
+	}}
+	c, err := s.Create(t.Context(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Moved to the front and renamed, but still the same server.
+	in.ConnectPasswords = nil
+	in.Connect = []cluster.Connect{{Name: "new", URL: "https://b/", Username: "u"}, {URL: "https://a"}}
+	saved, err := s.Update(t.Context(), c.ID, in)
+	if err != nil || saved.Connect[0].Password != secret || saved.Connect[1].Password != "" {
+		t.Fatalf("got %+v, %v", saved.Connect, err)
+	}
+	for name, change := range map[string]func(*ClusterInput){
+		"another address": func(in *ClusterInput) {
+			in.Connect = []cluster.Connect{{URL: "https://evil", Username: "u"}}
+		},
+		"skip verify": func(in *ClusterInput) { in.TLS = cluster.TLS{Enabled: true, SkipVerify: true} },
+	} {
+		changed := in
+		change(&changed)
+		_, err := s.Update(t.Context(), c.ID, changed)
+		if e, ok := errors.AsType[*Error](err); !ok || e.Field != "connect.0.password" {
+			t.Errorf("%s: got %v", name, err)
+		}
+	}
+}

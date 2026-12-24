@@ -1,0 +1,218 @@
+package service
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/MengseuThoeng/kafscope/backend/internal/kafka"
+)
+
+// restartPause is how long a restarted task gets to fail again before its state
+// is read. Until then it counts as running.
+const restartPause = time.Second
+
+// Connect reads and controls the connectors of Kafka Connect.
+type Connect struct {
+	conns *Connections
+	// all keeps the connectors of each cluster briefly.
+	all *cache[connectors]
+}
+
+func NewConnect(conns *Connections) *Connect {
+	s := &Connect{conns: conns, all: newCache[connectors](snapshotTTL, requestTimeout)}
+	conns.clusters.OnChange(s.all.drop)
+	return s
+}
+
+// Connector says which Kafka Connect cluster it belongs to.
+type Connector struct {
+	Connect string
+	kafka.Connector
+}
+
+type connectors struct {
+	list     []Connector
+	problems []string
+}
+
+type ConnectorQuery struct {
+	// Search matches any part of the name or class, ignoring case.
+	Search string
+	// Sort is name or state, with "-" in front for descending. The state puts
+	// failed ones first.
+	Sort     string
+	Page     int
+	PageSize int
+}
+
+type ConnectorPage struct {
+	Connectors []Connector
+	Total      int
+	// Failed counts those with a failure among the Total.
+	Failed   int
+	Page     int
+	PageSize int
+	// Problems say which Kafka Connect clusters could not be read.
+	Problems []string
+}
+
+func (s *Connect) List(ctx context.Context, id string, q ConnectorQuery) (ConnectorPage, error) {
+	cl, c, err := s.conns.client(ctx, id)
+	if err != nil {
+		return ConnectorPage{}, err
+	}
+	all, err := s.all.get(ctx, id, func(ctx context.Context) (connectors, error) {
+		var (
+			out  connectors
+			errs = make([]error, len(c.Connect))
+			got  = make([][]kafka.Connector, len(c.Connect))
+			wg   sync.WaitGroup
+		)
+		for i, k := range c.Connect {
+			wg.Go(func() { got[i], errs[i] = cl.Connectors(ctx, k.Name) })
+		}
+		wg.Wait()
+		for i, k := range c.Connect {
+			if errs[i] != nil {
+				out.problems = append(out.problems, errs[i].Error())
+			}
+			for _, item := range got[i] {
+				out.list = append(out.list, Connector{k.Name, item})
+			}
+		}
+		return out, nil
+	})
+	if err != nil {
+		return ConnectorPage{}, err
+	}
+	search := strings.ToLower(strings.TrimSpace(q.Search))
+	p := ConnectorPage{Problems: all.problems, PageSize: defaultPageSize}
+	var found []Connector
+	for _, item := range all.list {
+		if strings.Contains(strings.ToLower(item.Name), search) || strings.Contains(strings.ToLower(item.Class), search) {
+			found = append(found, item)
+			if item.Failed() {
+				p.Failed++
+			}
+		}
+	}
+	sortConnectors(found, q.Sort)
+	p.Total = len(found)
+	if q.PageSize > 0 {
+		p.PageSize = min(q.PageSize, maxPageSize)
+	}
+	pages := max(1, (p.Total+p.PageSize-1)/p.PageSize)
+	p.Page = min(max(1, q.Page), pages)
+	from := (p.Page - 1) * p.PageSize
+	p.Connectors = found[from:min(from+p.PageSize, p.Total)]
+	return p, nil
+}
+
+func sortConnectors(list []Connector, by string) {
+	by, descending := strings.CutPrefix(by, "-")
+	order := []kafka.ConnectorState{
+		kafka.ConnectorUnassigned, kafka.ConnectorRestarting, kafka.ConnectorStopped, kafka.ConnectorPaused, kafka.ConnectorRunning,
+	}
+	urgency := func(c Connector) int {
+		if c.Failed() {
+			return -2
+		}
+		return slices.Index(order, c.State) // unknown states come right after failed
+	}
+	slices.SortFunc(list, func(a, b Connector) int {
+		n := 0
+		if by == "state" {
+			n = cmp.Compare(urgency(a), urgency(b))
+		} else {
+			n = strings.Compare(a.Name, b.Name)
+		}
+		if descending {
+			n = -n
+		}
+		return cmp.Or(n, strings.Compare(a.Name, b.Name), strings.Compare(a.Connect, b.Connect))
+	})
+}
+
+func (s *Connect) Get(ctx context.Context, id, connect, name string) (Connector, error) {
+	cl, _, err := s.conns.client(ctx, id)
+	if err != nil {
+		return Connector{}, err
+	}
+	c, err := cl.ConnectorByName(ctx, connect, name)
+	return Connector{connect, c}, connectError(err)
+}
+
+// Change carries out an action and returns the connector after it.
+func (s *Connect) Change(ctx context.Context, id, connect, name string, action kafka.ConnectorAction) (Connector, error) {
+	pause := time.Duration(0)
+	if action == kafka.RestartConnector || action == kafka.RestartFailed {
+		pause = restartPause
+	}
+	return s.write(ctx, id, connect, name, pause, func(ctx context.Context, cl *kafka.Client) error {
+		return cl.ChangeConnector(ctx, connect, name, action)
+	}, func(c kafka.Connector) bool { return settled(c, action) })
+}
+
+// RestartTask restarts one task and returns the connector after it.
+func (s *Connect) RestartTask(ctx context.Context, id, connect, name string, task int) (Connector, error) {
+	return s.write(ctx, id, connect, name, restartPause, func(ctx context.Context, cl *kafka.Client) error {
+		return cl.RestartTask(ctx, connect, name, task)
+	}, func(c kafka.Connector) bool { return settled(c, kafka.RestartConnector) })
+}
+
+func (s *Connect) write(ctx context.Context, id, connect, name string, pause time.Duration, change func(context.Context, *kafka.Client) error, done func(kafka.Connector) bool) (Connector, error) {
+	var out kafka.Connector
+	err := s.conns.write(ctx, id, func(ctx context.Context, cl *kafka.Client) error {
+		defer s.all.drop(id)
+		if err := change(ctx, cl); err != nil {
+			return connectError(err)
+		}
+		// The workers act a moment after they agreed to.
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(pause):
+		}
+		await(ctx, func(ctx context.Context) bool {
+			c, err := cl.ConnectorByName(ctx, connect, name)
+			return err == nil && done(c)
+		})
+		var err error
+		out, err = cl.ConnectorByName(ctx, connect, name)
+		return connectError(err)
+	})
+	return Connector{connect, out}, err
+}
+
+// settled is true once the states show that an action was carried out.
+func settled(c kafka.Connector, action kafka.ConnectorAction) bool {
+	all := func(ok func(kafka.ConnectorState) bool) bool {
+		return ok(c.State) && !slices.ContainsFunc(c.Tasks, func(t kafka.ConnectorTask) bool { return !ok(t.State) })
+	}
+	switch action {
+	case kafka.PauseConnector:
+		// A failed task stays failed.
+		return all(func(s kafka.ConnectorState) bool { return s == kafka.ConnectorPaused || s == kafka.ConnectorFailed })
+	case kafka.StopConnector:
+		return c.State == kafka.ConnectorStopped && len(c.Tasks) == 0
+	}
+	return all(func(s kafka.ConnectorState) bool { return s == kafka.ConnectorRunning || s == kafka.ConnectorFailed }) &&
+		(action != kafka.ResumeConnector || c.State == kafka.ConnectorFailed || len(c.Tasks) > 0)
+}
+
+func connectError(err error) error {
+	switch p, ok := errors.AsType[*kafka.ConnectProblem](err); {
+	case errors.Is(err, kafka.ErrUnknownAction):
+		return &Error{Code: CodeInvalid, Message: "Use pause, resume, stop, restart or restart-failed."}
+	case errors.Is(err, kafka.ErrNoConnector) && ok:
+		return &Error{Code: CodeConnectorNotFound, Message: p.Message}
+	case ok:
+		return &Error{Code: CodeConnect, Message: p.Message}
+	}
+	return err
+}

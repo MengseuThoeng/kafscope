@@ -29,6 +29,12 @@ func TestValidate(t *testing.T) {
 		"registry no scheme":    {func(c *Cluster) { c.SchemaRegistry.URL = "sr:8081" }, "schemaRegistry.url"},
 		"registry other scheme": {func(c *Cluster) { c.SchemaRegistry.URL = "file:///etc" }, "schemaRegistry.url"},
 		"registry login in URL": {func(c *Cluster) { c.SchemaRegistry.URL = "http://a:b@sr" }, "schemaRegistry.url"},
+		"connect":               {func(c *Cluster) { c.Connect = []Connect{{URL: "http://a:8083/"}, {URL: "http://b:8083"}} }, ""},
+		"connect no address":    {func(c *Cluster) { c.Connect = []Connect{{URL: "http://a"}, {Name: "b"}} }, "connect.1.url"},
+		"connect login in URL":  {func(c *Cluster) { c.Connect = []Connect{{URL: "http://a:b@c"}} }, "connect.0.url"},
+		"connect no password":   {func(c *Cluster) { c.Connect = []Connect{{URL: "http://a", Username: "u"}} }, "connect.0.password"},
+		"connect same name":     {func(c *Cluster) { c.Connect = []Connect{{URL: "http://a"}, {Name: "A", URL: "http://b"}} }, "connect.1.name"},
+		"connect too many":      {func(c *Cluster) { c.Connect = make([]Connect, 21) }, "connect"},
 		"registry no password":  {func(c *Cluster) { c.SchemaRegistry = SchemaRegistry{URL: "http://sr", Username: "a"} }, "schemaRegistry.password"},
 		"bad cert pair":         {func(c *Cluster) { c.TLS = TLS{Enabled: true, ClientCert: "x", ClientKey: "y"} }, "tls.clientCert"},
 	} {

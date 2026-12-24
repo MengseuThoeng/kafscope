@@ -2,13 +2,11 @@ package kafka
 
 import (
 	"context"
-	"crypto/x509"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -72,35 +70,22 @@ func newRegistry(c cluster.Cluster) (*registry, error) {
 	if r.URL == "" {
 		return nil, nil
 	}
-	// The registry often has a certificate from the same authority as Kafka,
-	// or a public one, so both work.
-	tlsCfg, err := tlsConfig(c.TLS)
+	client, err := httpClient(c, registryTimeout)
 	if err != nil {
 		return nil, err
 	}
-	if tlsCfg != nil && tlsCfg.RootCAs != nil {
-		if all, err := x509.SystemCertPool(); err == nil {
-			all.AppendCertsFromPEM([]byte(c.TLS.CACert))
-			tlsCfg.RootCAs = all
-		}
-	}
 	opts := []sr.ClientOpt{
 		sr.URLs(r.URL), sr.UserAgent("kafscope"),
-		sr.HTTPClient(&http.Client{
-			Timeout:   registryTimeout,
-			Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, TLSClientConfig: tlsCfg, IdleConnTimeout: time.Minute},
-			// A redirect could take the password to another server.
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		}),
+		sr.HTTPClient(client),
 	}
 	if r.Username != "" {
 		opts = append(opts, sr.BasicAuth(r.Username, r.Password))
 	}
-	client, err := sr.NewClient(opts...)
+	reg, err := sr.NewClient(opts...)
 	if err != nil {
 		return nil, err
 	}
-	return &registry{client: client, url: r.URL, schemas: map[int]*lookup{}}, nil
+	return &registry{client: reg, url: r.URL, schemas: map[int]*lookup{}}, nil
 }
 
 // CheckRegistry says for the user what is wrong with the Schema Registry of a
@@ -136,15 +121,7 @@ func (r *registry) explain(err error) string {
 	if _, ok := errors.AsType[*json.SyntaxError](err); ok {
 		return fmt.Sprintf("There is no Schema Registry at %s. Something else answered.", r.url)
 	}
-	cause := err
-	if ue, ok := errors.AsType[*url.Error](err); ok {
-		cause = ue.Err
-	}
-	msg := fmt.Sprintf("Can't connect to the Schema Registry at %s: %s.", r.url, reason(cause))
-	if u, err := url.Parse(r.url); err == nil && isLoopback(u.Hostname()) && inContainer() {
-		msg += fmt.Sprintf(" Kafscope runs in a container, where %s is the container itself. For a registry on your computer, try host.docker.internal.", u.Hostname())
-	}
-	return msg
+	return unreachable("the Schema Registry", r.url, err)
 }
 
 // schema returns what is known about an ID, and looks it up if need be. It

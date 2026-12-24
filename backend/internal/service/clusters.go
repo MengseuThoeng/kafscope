@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -58,6 +59,8 @@ type ClusterInput struct {
 	ClientKey *string
 	// RegistryPassword is for the Schema Registry.
 	RegistryPassword *string
+	// ConnectPasswords are in the order of Connect.
+	ConnectPasswords []*string
 }
 
 func (s *Clusters) List(ctx context.Context) ([]cluster.Cluster, error) {
@@ -138,20 +141,25 @@ func (s *Clusters) Status(ctx context.Context, id string) (kafka.Status, error) 
 	return s.runAll(ctx, c)
 }
 
-// runAll also checks the Schema Registry. The cluster works without it, so a
-// problem there is only a warning.
+// runAll also checks the Schema Registry and Kafka Connect. The cluster works
+// without them, so a problem there is only a warning.
 func (s *Clusters) runAll(ctx context.Context, c cluster.Cluster) (kafka.Status, error) {
 	problem := make(chan string, 1)
 	go func() { problem <- kafka.CheckRegistry(ctx, c) }()
+	connect := make(chan []string, 1)
+	go func() { connect <- kafka.CheckConnect(ctx, c) }()
 	status, err := s.run(ctx, c)
-	if err != nil || c.SchemaRegistry.URL == "" {
+	if err != nil {
 		return status, err
 	}
 	if p := <-problem; p != "" {
 		status.Warnings = append(status.Warnings, p)
 	} else {
-		status.Registry = true
+		status.Registry = c.SchemaRegistry.URL != ""
 	}
+	problems := <-connect
+	status.Warnings = append(status.Warnings, problems...)
+	status.Connect = len(c.Connect) > 0 && len(problems) == 0
 	return status, nil
 }
 
@@ -201,6 +209,13 @@ func resolve(in ClusterInput, saved *cluster.Cluster) (cluster.Cluster, error) {
 	if in.ClientKey != nil {
 		c.TLS.ClientKey = *in.ClientKey
 	}
+	c.Connect = slices.Clone(c.Connect)
+	for i := range c.Connect {
+		c.Connect[i].Password = ""
+		if p := in.connectPassword(i); p != nil {
+			c.Connect[i].Password = *p
+		}
+	}
 	c.Normalize()
 	if saved == nil {
 		return c, nil
@@ -228,7 +243,30 @@ func resolve(in ClusterInput, saved *cluster.Cluster) (cluster.Cluster, error) {
 		}
 		c.SchemaRegistry.Password = saved.SchemaRegistry.Password
 	}
+	for i := range c.Connect {
+		k := &c.Connect[i]
+		if in.connectPassword(i) != nil || k.Username == "" {
+			continue
+		}
+		// They can be reordered and renamed, so the address says which one it is.
+		j := slices.IndexFunc(saved.Connect, func(old cluster.Connect) bool { return old.URL == k.URL && old.Password != "" })
+		if j < 0 || lessTrustedTLS(c, *saved) {
+			return c, &Error{
+				Code: CodeInvalid, Field: fmt.Sprintf("connect.%d.password", i),
+				Message: "Enter the password. A saved one is only kept while the address and the TLS settings stay the same.",
+			}
+		}
+		k.Password = saved.Connect[j].Password
+	}
 	return c, nil
+}
+
+// connectPassword returns nil to keep the saved one.
+func (in ClusterInput) connectPassword(i int) *string {
+	if i < len(in.ConnectPasswords) {
+		return in.ConnectPasswords[i]
+	}
+	return nil
 }
 
 // lessTrusted reports whether c could send a password somewhere, or in a way,

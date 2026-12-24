@@ -12,15 +12,23 @@ import (
 
 // clusterResponse never holds secrets, only whether they are set.
 type clusterResponse struct {
-	ID               string           `json:"id"`
-	Name             string           `json:"name"`
-	BootstrapServers []string         `json:"bootstrapServers"`
-	ReadOnly         bool             `json:"readOnly"`
-	Color            cluster.Color    `json:"color"`
-	Managed          bool             `json:"managed"`
-	TLS              tlsResponse      `json:"tls"`
-	SASL             saslResponse     `json:"sasl"`
-	SchemaRegistry   registryResponse `json:"schemaRegistry"`
+	ID               string            `json:"id"`
+	Name             string            `json:"name"`
+	BootstrapServers []string          `json:"bootstrapServers"`
+	ReadOnly         bool              `json:"readOnly"`
+	Color            cluster.Color     `json:"color"`
+	Managed          bool              `json:"managed"`
+	TLS              tlsResponse       `json:"tls"`
+	SASL             saslResponse      `json:"sasl"`
+	SchemaRegistry   registryResponse  `json:"schemaRegistry"`
+	Connect          []connectResponse `json:"connect"`
+}
+
+type connectResponse struct {
+	Name        string `json:"name"`
+	URL         string `json:"url"`
+	Username    string `json:"username"`
+	HasPassword bool   `json:"hasPassword"`
 }
 
 type registryResponse struct {
@@ -44,8 +52,13 @@ type saslResponse struct {
 }
 
 func toResponse(c cluster.Cluster) clusterResponse {
+	connect := make([]connectResponse, len(c.Connect))
+	for i, k := range c.Connect {
+		connect[i] = connectResponse{k.Name, k.URL, k.Username, k.Password != ""}
+	}
 	return clusterResponse{
-		ID: c.ID, Name: c.Name, BootstrapServers: c.BootstrapServers, ReadOnly: c.ReadOnly, Color: c.Color, Managed: c.Managed,
+		Connect: connect,
+		ID:      c.ID, Name: c.Name, BootstrapServers: c.BootstrapServers, ReadOnly: c.ReadOnly, Color: c.Color, Managed: c.Managed,
 		TLS: tlsResponse{
 			Enabled: c.TLS.Enabled, SkipVerify: c.TLS.SkipVerify, CACert: c.TLS.CACert,
 			ClientCert: c.TLS.ClientCert, HasClientKey: c.TLS.ClientKey != "",
@@ -80,10 +93,16 @@ type clusterRequest struct {
 		Username string  `json:"username"`
 		Password *string `json:"password"`
 	} `json:"schemaRegistry"`
+	Connect []struct {
+		Name     string  `json:"name"`
+		URL      string  `json:"url"`
+		Username string  `json:"username"`
+		Password *string `json:"password"`
+	} `json:"connect"`
 }
 
 func (r clusterRequest) input() service.ClusterInput {
-	return service.ClusterInput{
+	in := service.ClusterInput{
 		Cluster: cluster.Cluster{
 			Name: r.Name, BootstrapServers: r.BootstrapServers, ReadOnly: r.ReadOnly, Color: r.Color,
 			TLS: cluster.TLS{
@@ -95,6 +114,11 @@ func (r clusterRequest) input() service.ClusterInput {
 		},
 		Password: r.SASL.Password, ClientKey: r.TLS.ClientKey, RegistryPassword: r.SchemaRegistry.Password,
 	}
+	for _, k := range r.Connect {
+		in.Connect = append(in.Connect, cluster.Connect{Name: k.Name, URL: k.URL, Username: k.Username})
+		in.ConnectPasswords = append(in.ConnectPasswords, k.Password)
+	}
+	return in
 }
 
 type testRequest struct {
@@ -109,10 +133,12 @@ type statusResponse struct {
 	Warnings  []string `json:"warnings"`
 	// SchemaRegistry is true if the cluster has one and it answered.
 	SchemaRegistry bool `json:"schemaRegistry"`
+	// Connect is true if the cluster has Kafka Connect and all of it answered.
+	Connect bool `json:"connect"`
 }
 
 func toStatus(s kafka.Status) statusResponse {
-	return statusResponse{ClusterID: s.ClusterID, Brokers: s.Brokers, Warnings: append([]string{}, s.Warnings...), SchemaRegistry: s.Registry}
+	return statusResponse{ClusterID: s.ClusterID, Brokers: s.Brokers, Warnings: append([]string{}, s.Warnings...), SchemaRegistry: s.Registry, Connect: s.Connect}
 }
 
 func clusterRoutes(r chi.Router, s *service.Clusters) {

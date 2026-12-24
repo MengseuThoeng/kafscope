@@ -2,7 +2,10 @@ package config
 
 import (
 	"log/slog"
+	"slices"
 	"testing"
+
+	"github.com/MengseuThoeng/kafscope/backend/internal/cluster"
 )
 
 func env(m map[string]string) func(string) string {
@@ -50,6 +53,11 @@ func TestClustersFromEnvironment(t *testing.T) {
 		"KAFSCOPE_CLUSTERS_2_SASL_USERNAME":       "u",
 		"KAFSCOPE_CLUSTERS_2_SASL_PASSWORD":       "p",
 		"KAFSCOPE_CLUSTERS_2_SCHEMA_REGISTRY_URL": "https://sr/",
+		"KAFSCOPE_CLUSTERS_2_CONNECT_0_URL":       "https://connect:8083/",
+		"KAFSCOPE_CLUSTERS_2_CONNECT_3_NAME":      "Sinks",
+		"KAFSCOPE_CLUSTERS_2_CONNECT_3_URL":       "http://sinks",
+		"KAFSCOPE_CLUSTERS_2_CONNECT_3_USERNAME":  "u",
+		"KAFSCOPE_CLUSTERS_2_CONNECT_3_PASSWORD":  "p",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -63,6 +71,10 @@ func TestClustersFromEnvironment(t *testing.T) {
 	}
 	if !prod.ReadOnly || prod.Color != "red" || prod.SASL.Mechanism != "SCRAM-SHA-512" || prod.SchemaRegistry.URL != "https://sr" {
 		t.Errorf("unexpected cluster: %+v", prod)
+	}
+	want := []cluster.Connect{{Name: "connect", URL: "https://connect:8083"}, {Name: "Sinks", URL: "http://sinks", Username: "u", Password: "p"}}
+	if !slices.Equal(prod.Connect, want) {
+		t.Errorf("got %+v", prod.Connect)
 	}
 }
 
