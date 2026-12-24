@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from 'react'
+import { useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { FormDialog } from '@/components/ui/dialog'
@@ -31,17 +31,30 @@ export function CreateTopicDialog({ clusterId, onClose }: { clusterId: string; o
   const [retention, setRetention] = useState('')
   const [settings, setSettings] = useState('')
   const [badLine, setBadLine] = useState<string>()
+  const [badNumber, setBadNumber] = useState<string>()
+  const formRef = useRef<HTMLFormElement>(null)
 
   const error = create.error
   const field = error instanceof ApiError ? error.field : undefined
-  const errorFor = (f: string) => (field === f ? error?.message : undefined)
+  const errorFor = (f: string) =>
+    badNumber === f ? 'Use a whole number, 1 or more.' : field === f ? error?.message : undefined
   const shownByField = ['name', 'partitions', 'replication'].includes(field ?? '')
+
+  useEffect(() => {
+    if (error || badNumber || badLine !== undefined) {
+      formRef.current?.querySelector<HTMLElement>('[aria-invalid]')?.focus()
+    }
+  }, [error, badNumber, badLine])
 
   const submit = (e: SubmitEvent) => {
     e.preventDefault()
+    create.reset()
+    // The state is empty when the text is not a number, so ask the input itself.
+    const number = formRef.current?.querySelector<HTMLInputElement>('input[type="number"]:invalid')?.name
+    setBadNumber(number)
     const { configs, bad } = parseSettings(settings)
     setBadLine(bad)
-    if (bad !== undefined) return
+    if (number || bad !== undefined) return
     create.mutate(
       {
         name: name.trim(),
@@ -61,14 +74,13 @@ export function CreateTopicDialog({ clusterId, onClose }: { clusterId: string; o
 
   return (
     <FormDialog title="Create topic" onClose={onClose}>
-      <form onSubmit={submit} className="flex min-h-0 flex-col">
+      <form ref={formRef} noValidate onSubmit={submit} className="flex min-h-0 flex-col">
         <div className="space-y-4 overflow-y-auto p-5">
           <Field label="Name" error={errorFor('name')}>
             {(control) => (
               <Input
                 {...control}
                 autoFocus
-                required
                 autoComplete="off"
                 spellCheck={false}
                 className="font-mono text-[13px]"
@@ -86,6 +98,7 @@ export function CreateTopicDialog({ clusterId, onClose }: { clusterId: string; o
               {(control) => (
                 <Input
                   {...control}
+                  name="partitions"
                   type="number"
                   min={1}
                   placeholder="Cluster default"
@@ -102,6 +115,7 @@ export function CreateTopicDialog({ clusterId, onClose }: { clusterId: string; o
               {(control) => (
                 <Input
                   {...control}
+                  name="replication"
                   type="number"
                   min={1}
                   placeholder="Cluster default"

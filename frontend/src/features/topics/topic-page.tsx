@@ -14,6 +14,7 @@ import type { Cluster } from '@/features/clusters/api'
 import { ClusterPage } from '@/features/clusters/cluster-page'
 import { clusterPath } from '@/features/clusters/current-cluster'
 import { SendMessageButton } from '@/features/messages/send-message'
+import { ApiError } from '@/lib/api'
 import { formatBytes, formatNumber, plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { topicConfigsQuery, topicQuery, useDeleteTopic, usePurgeTopic, type Partition } from './api'
@@ -30,14 +31,23 @@ export function TopicPage() {
       actions={(cluster) => (
         <>
           <SendMessageButton cluster={cluster} topic={topic} variant="outline" />
-          <Button asChild>
-            <Link to={clusterPath(cluster.id, `messages/${encodeURIComponent(topic)}`)}>Browse messages</Link>
-          </Button>
+          <BrowseButton clusterId={cluster.id} topic={topic} />
         </>
       )}
     >
       {(cluster) => <TopicView key={`${cluster.id}/${topic}`} cluster={cluster} name={topic} />}
     </ClusterPage>
+  )
+}
+
+/** Shows nothing until it is known that the topic exists. */
+function BrowseButton({ clusterId, topic }: { clusterId: string; topic: string }) {
+  const { error, isPending } = useQuery({ ...topicQuery(clusterId, topic), refetchInterval: false })
+  if (isPending || (error instanceof ApiError && error.code === 'topic_not_found')) return null
+  return (
+    <Button asChild>
+      <Link to={clusterPath(clusterId, `messages/${encodeURIComponent(topic)}`)}>Browse messages</Link>
+    </Button>
   )
 }
 

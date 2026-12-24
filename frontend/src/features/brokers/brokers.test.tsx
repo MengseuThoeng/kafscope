@@ -26,6 +26,22 @@ test('shows a healthy cluster', async () => {
   expect(screen.queryByText('Rack')).toBeNull()
 })
 
+test('does not call an empty cluster in sync', async () => {
+  startServer([cluster()], { 'GET /clusters/c1/overview': { body: overview({ topics: 0, internalTopics: 0, partitions: 0 }) } })
+  open('/c/c1/brokers')
+  await screen.findByRole('heading', { name: 'No partitions yet' })
+  expect(screen.queryByText(/in sync/)).toBeNull()
+})
+
+test('opens a broker from anywhere in its row, unless it is offline', async () => {
+  startServer([cluster()], { 'GET /clusters/c1/brokers': { body: [broker(), broker({ id: 2, online: false, address: '' })] } })
+  open('/c/c1/brokers')
+  await userEvent.click(within(await rowOf('Broker 2')).getByText('Offline'))
+  screen.getByRole('heading', { level: 1, name: 'Brokers' })
+  await userEvent.click(within(await rowOf('Broker 1')).getByText('kafka:9092'))
+  await screen.findByRole('heading', { level: 1, name: 'Broker 1' })
+})
+
 test('shows offline brokers and the partitions they affect', async () => {
   startServer([cluster()], {
     'GET /clusters/c1/overview': {

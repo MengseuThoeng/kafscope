@@ -204,6 +204,8 @@ export function SendMessageDialog({ clusterId, topic, partitions, onClose }: Pro
               {headers.map((h, i) => (
                 <div key={i} className="flex items-start gap-2">
                   <Input
+                    // Rows only appear through "Add header", so typing can start right away.
+                    autoFocus
                     aria-label={`Header ${i + 1} name`}
                     aria-invalid={field === `headers.${i}.key` || undefined}
                     placeholder="Name"

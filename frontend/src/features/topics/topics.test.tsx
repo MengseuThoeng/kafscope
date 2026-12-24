@@ -45,6 +45,52 @@ test('searches, sorts and pages on the server', async () => {
   await waitFor(() => expect(requests.at(-1)!.route).toBe('GET /clusters/c1/topics?search=pay&sort=-size&page=1'))
 })
 
+test('keeps every letter typed in the search, and follows the address', async () => {
+  const user = userEvent.setup({ delay: null })
+  const requests = startServer([cluster()])
+  open('/c/c1/topics?search=old')
+  const input = await screen.findByLabelText<HTMLInputElement>('Search topics')
+  expect(input.value).toBe('old')
+  await user.clear(input)
+  await user.type(input, 'kafscope')
+  expect(input.value).toBe('kafscope')
+  await waitFor(() => expect(requests.at(-1)!.route).toBe('GET /clusters/c1/topics?search=kafscope&sort=name&page=1'))
+  expect(input.value).toBe('kafscope')
+  // One request for the word, not one per letter.
+  expect(requests.filter((r) => r.route.includes('search=k'))).toHaveLength(1)
+  await user.click(screen.getAllByRole('link', { name: 'Topics' })[0]!)
+  await waitFor(() => expect(input.value).toBe(''))
+})
+
+test('offers no messages of a topic that does not exist', async () => {
+  const body = { error: { code: 'topic_not_found', message: 'This topic does not exist.' } }
+  startServer([cluster()], { 'GET /clusters/c1/topics/nope': { status: 404, body } })
+  const { unmount } = open('/c/c1/topics/nope')
+  await screen.findByText(body.error.message)
+  expect(screen.queryByRole('link', { name: 'Browse messages' })).toBeNull()
+  unmount()
+  open('/c/c1/topics/orders')
+  await screen.findByRole('link', { name: 'Browse messages' })
+})
+
+test('shows its own errors for an empty name and a bad number', async () => {
+  const user = userEvent.setup()
+  const body = { error: { code: 'invalid', message: 'Enter a name.', field: 'name' } }
+  const requests = startServer([cluster()], { 'POST /clusters/c1/topics': { status: 400, body } })
+  open('/c/c1/topics')
+  await user.click(await screen.findByRole('button', { name: 'Create topic' }))
+  const dialog = within(screen.getByRole('dialog'))
+  await user.type(dialog.getByLabelText('Partitions'), '1.5')
+  await user.click(dialog.getByRole('button', { name: 'Create topic' }))
+  dialog.getByText('Use a whole number, 1 or more.')
+  expect(document.activeElement).toBe(dialog.getByLabelText('Partitions'))
+  expect(requests.some((r) => r.route.startsWith('POST'))).toBe(false)
+  await user.clear(dialog.getByLabelText('Partitions'))
+  await user.click(dialog.getByRole('button', { name: 'Create topic' }))
+  await dialog.findByText('Enter a name.')
+  expect(document.activeElement).toBe(dialog.getByLabelText('Name'))
+})
+
 test('creates a topic and shows an error next to its field', async () => {
   const user = userEvent.setup()
   const replies = {
