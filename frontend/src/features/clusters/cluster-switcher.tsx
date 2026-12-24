@@ -1,9 +1,10 @@
-import { Check, ChevronsUpDown, Plus, Settings2 } from 'lucide-react'
+import { Check, ChevronsUpDown, Lock, Plus, Settings2 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { DropdownMenu } from 'radix-ui'
 import { useLocation, useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { clustersQuery } from './api'
+import { ClusterMark } from './cluster-label'
 import { clusterPath, useCurrentCluster } from './current-cluster'
 
 const itemClass =
@@ -25,10 +26,12 @@ export function ClusterSwitcher() {
         <Button
           variant="outline"
           className="min-w-0 flex-1 justify-between md:h-9 md:w-full md:flex-none"
-          aria-label={current ? `Cluster: ${current.name}` : 'Choose a cluster'}
+          aria-label={current ? `Cluster: ${current.name}${current.readOnly ? ', read-only' : ''}` : 'Choose a cluster'}
         >
-          <span className="truncate">{current?.name ?? (isPending ? 'Loading' : 'No cluster')}</span>
-          {current?.readOnly && <span className="ml-auto text-xs text-muted-foreground">Read-only</span>}
+          {current && <ClusterMark color={current.color} />}
+          <span className="mr-auto truncate">{current?.name ?? (isPending ? 'Loading' : 'No cluster')}</span>
+          {/* The page title has the full badge. */}
+          {current?.readOnly && <Lock className="text-ring" />}
           <ChevronsUpDown className="text-muted-foreground" />
         </Button>
       </DropdownMenu.Trigger>
@@ -44,8 +47,14 @@ export function ClusterSwitcher() {
               className={itemClass}
               onSelect={() => void navigate(clusterPath(c.id, page))}
             >
+              <ClusterMark color={c.color} />
               <span className="truncate">{c.name}</span>
-              {c.readOnly && <span className="text-xs text-muted-foreground">Read-only</span>}
+              {c.readOnly && (
+                <>
+                  <Lock className="text-ring!" />
+                  <span className="sr-only">Read-only</span>
+                </>
+              )}
               {c.id === current?.id && <Check className="ml-auto" aria-label="Current" />}
             </DropdownMenu.Item>
           ))}

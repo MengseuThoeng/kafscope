@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { Table } from '@/components/ui/table'
 import type { Cluster } from '@/features/clusters/api'
+import { CurrentCluster } from '@/features/clusters/cluster-label'
 import { ClusterPage } from '@/features/clusters/cluster-page'
 import { clusterPath } from '@/features/clusters/current-cluster'
 import { formatNumber, plural } from '@/lib/format'
@@ -81,9 +82,7 @@ function GroupView({ cluster, name }: { cluster: Cluster; name: string }) {
           </Fact>
           <Fact label="Protocol">{protocol(g)}</Fact>
         </Facts>
-        {cluster.readOnly ? (
-          <p className="text-xs text-muted-foreground">Read-only cluster</p>
-        ) : canChange(g) ? (
+        {cluster.readOnly ? null : canChange(g) ? (
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => setDialog('reset')}>
               Reset offsets
@@ -270,8 +269,8 @@ function DeleteDialog({ clusterId, name, onClose }: { clusterId: string; name: s
       title="Delete this consumer group?"
       description={
         <>
-          This deletes <span className="font-mono text-[13px] break-all text-foreground">{name}</span> with its
-          committed offsets. A consumer that joins with this group ID later starts where its own settings say, usually
+          This deletes <span className="font-mono text-[13px] break-all text-foreground">{name}</span> on{' '}
+          <CurrentCluster />, with its committed offsets. A consumer that joins with this group ID later starts where its own settings say, usually
           at the newest message. You can't undo this.
         </>
       }

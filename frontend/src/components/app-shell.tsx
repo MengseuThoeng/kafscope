@@ -1,6 +1,7 @@
 import { MoonStar, Search, Sun } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
+import { ClusterStrip } from '@/features/clusters/cluster-label'
 import { ClusterSwitcher } from '@/features/clusters/cluster-switcher'
 import { clusterPath, useCurrentCluster } from '@/features/clusters/current-cluster'
 import { useShortcuts } from '@/lib/shortcuts'
@@ -34,6 +35,7 @@ export function AppShell() {
         Skip to content
       </a>
 
+      <ClusterStrip />
       <aside className="flex shrink-0 flex-col gap-3 border-b bg-sidebar p-3 md:w-60 md:border-r md:border-b-0">
         <div className="flex items-center gap-2 px-1.5">
           <Logo className="size-5" />

@@ -136,3 +136,13 @@ test('a cluster that is down explains why and offers a way out', async () => {
   screen.getByRole('button', { name: 'Try again' })
   screen.getByRole('link', { name: 'Edit connection' })
 })
+
+test('saves a color, and shows it with the name', async () => {
+  const requests = startServer([cluster({ name: 'Prod', readOnly: true })])
+  open('/clusters/c1/edit')
+  await userEvent.selectOptions(await screen.findByLabelText('Color'), 'red')
+  await click('Save changes')
+  await waitFor(() => expect(requests.find((r) => r.route === 'PUT /clusters/c1')?.body?.color).toBe('red'))
+  const trigger = await screen.findByRole('button', { name: 'Cluster: Prod, read-only' })
+  await waitFor(() => expect(trigger.querySelector('[data-color=red]')).not.toBeNull())
+})

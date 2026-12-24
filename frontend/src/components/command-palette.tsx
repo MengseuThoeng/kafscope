@@ -5,6 +5,7 @@ import { Dialog } from 'radix-ui'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { clustersQuery } from '@/features/clusters/api'
+import { ClusterMark } from '@/features/clusters/cluster-label'
 import { clusterPath, useCurrentCluster } from '@/features/clusters/current-cluster'
 import { groupsQuery } from '@/features/consumers/api'
 import { topicsQuery } from '@/features/topics/api'
@@ -126,6 +127,7 @@ export function CommandPalette({ open, onOpenChange }: Props) {
                   >
                     <Database />
                     Switch to {c.name}
+                    <ClusterMark color={c.color} />
                   </Command.Item>
                 ))}
               <Command.Item className={itemClass} onSelect={run(() => void navigate('/clusters'))}>

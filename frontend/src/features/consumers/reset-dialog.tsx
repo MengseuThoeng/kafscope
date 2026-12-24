@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { FormDialog } from '@/components/ui/dialog'
 import { Field, Input, Select } from '@/components/ui/field'
 import { Table } from '@/components/ui/table'
+import { CurrentCluster } from '@/features/clusters/cluster-label'
 import { formatNumber, plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { usePreviewReset, useResetOffsets, type GroupDetails, type OffsetChange, type Reset, type ResetTo } from './api'
@@ -88,8 +89,8 @@ export function ResetDialog({ clusterId, group, onClose, onReset }: Props) {
       <form noValidate onSubmit={submit} className="flex min-h-0 flex-col">
         <div className="space-y-4 overflow-y-auto p-5">
           <p className="leading-relaxed text-muted-foreground">
-            Choose where <span className="font-mono text-[13px] break-all text-foreground">{group.name}</span> continues
-            reading. Nothing changes until you confirm.
+            Choose where <span className="font-mono text-[13px] break-all text-foreground">{group.name}</span> on{' '}
+            <CurrentCluster /> continues reading. Nothing changes until you confirm.
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Topic">

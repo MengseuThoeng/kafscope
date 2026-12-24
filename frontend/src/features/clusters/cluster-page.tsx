@@ -5,6 +5,7 @@ import { EmptyState, Page } from '@/components/page'
 import { QueryError } from '@/components/query-error'
 import { Button } from '@/components/ui/button'
 import { clustersQuery, statusQuery, type Cluster, type ClusterStatus } from './api'
+import { ReadOnlyBadge } from './cluster-label'
 import { clusterPath, rememberCluster } from './current-cluster'
 
 interface Props {
@@ -32,6 +33,7 @@ export function ClusterPage({ title, parent, actions, children }: Props) {
     <Page
       title={title}
       parent={parent && { label: parent.label, to: clusterPath(clusterId, parent.page) }}
+      badge={cluster && <ReadOnlyBadge cluster={cluster} />}
       actions={cluster && status.data && actions?.(cluster)}
     >
       {clusters.isError ? (

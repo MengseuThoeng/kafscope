@@ -12,6 +12,7 @@ import { StatusDot } from '@/components/ui/status-dot'
 import { Table } from '@/components/ui/table'
 import { plural } from '@/lib/format'
 import { clustersQuery, statusQuery, useRemoveCluster, type Cluster } from './api'
+import { ClusterMark, ReadOnlyBadge } from './cluster-label'
 import { clusterPath } from './current-cluster'
 
 export function ClustersPage() {
@@ -93,9 +94,10 @@ function ClusterRow({ cluster: c, onRemove }: { cluster: Cluster; onRemove: () =
     <LinkRow to={clusterPath(c.id, 'brokers')}>
       <td>
         <Link to={clusterPath(c.id, 'brokers')} className="font-medium underline-offset-4 hover:underline">
+          <ClusterMark color={c.color} className="mr-2" />
           {c.name}
         </Link>
-        {c.readOnly && <span className="ml-2 text-xs text-muted-foreground">Read-only</span>}
+        <ReadOnlyBadge cluster={c} className="ml-2" />
       </td>
       <td className="max-w-80">
         <StatusCell id={c.id} />

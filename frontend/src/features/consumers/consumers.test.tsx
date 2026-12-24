@@ -159,7 +159,7 @@ test('deletes a group without members after its name is typed', async () => {
 test('offers no changes on read-only clusters', async () => {
   startServer([cluster({ readOnly: true })], { 'GET /clusters/c1/groups/billing': { body: idle } })
   open('/c/c1/consumers/billing')
-  await screen.findByText('Read-only cluster')
+  await screen.findByText('Read-only')
   expect(screen.queryByRole('button', { name: /Reset|Delete/ })).toBeNull()
 })
 

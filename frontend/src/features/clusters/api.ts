@@ -3,11 +3,15 @@ import { api } from '@/lib/api'
 
 export type Mechanism = '' | 'PLAIN' | 'SCRAM-SHA-256' | 'SCRAM-SHA-512'
 
+export type ClusterColor = 'red' | 'orange' | 'green' | 'blue' | 'purple'
+
 export interface Cluster {
   id: string
   name: string
   bootstrapServers: string[]
   readOnly: boolean
+  /** Marks the cluster everywhere in the UI. */
+  color: ClusterColor | ''
   /** Set by environment variables, so it can't be edited here. */
   managed: boolean
   tls: { enabled: boolean; skipVerify: boolean; caCert: string; clientCert: string; hasClientKey: boolean }
@@ -19,6 +23,7 @@ export interface ClusterRequest {
   name: string
   bootstrapServers: string[]
   readOnly: boolean
+  color: ClusterColor | ''
   tls: { enabled: boolean; skipVerify: boolean; caCert: string; clientCert: string; clientKey?: string }
   sasl: { mechanism: Mechanism; username: string; password?: string }
 }

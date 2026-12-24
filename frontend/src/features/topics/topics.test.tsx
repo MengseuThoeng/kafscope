@@ -190,7 +190,7 @@ test('edits a setting and resets it', async () => {
 test('offers no changes on read-only clusters and internal topics', async () => {
   startServer([cluster({ readOnly: true })])
   const { unmount } = open('/c/c1/topics/orders?tab=settings')
-  await screen.findByText('Read-only cluster')
+  await screen.findByText('Read-only')
   await screen.findByText('log.dirs')
   expect(screen.queryByRole('button', { name: /Delete|Purge|Edit/ })).toBeNull()
   unmount()

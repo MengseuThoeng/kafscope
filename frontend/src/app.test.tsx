@@ -31,10 +31,10 @@ test('starts on the first cluster and shows the server version', async () => {
 
 test('starts on the cluster used last', async () => {
   const { unmount } = open('/c/c2/topics')
-  await onCluster('Prod')
+  await onCluster('Prod, read-only')
   unmount()
   open()
-  await onCluster('Prod')
+  await onCluster('Prod, read-only')
 })
 
 test('starts on the cluster list when there are no clusters', async () => {
@@ -51,10 +51,10 @@ test('says when the server is down', async () => {
 
 test('g then t goes to topics of the same cluster', async () => {
   open('/c/c2/brokers')
-  await onCluster('Prod')
+  await onCluster('Prod, read-only')
   await userEvent.keyboard('gt')
   await heading('Topics')
-  await onCluster('Prod')
+  await onCluster('Prod, read-only')
 })
 
 test('/ opens search, and choosing a page goes there', async () => {
@@ -71,7 +71,7 @@ test('search can switch cluster', async () => {
   await onCluster('Local')
   await userEvent.keyboard('/')
   await userEvent.type(await searchBox(), 'prod{Enter}')
-  await onCluster('Prod')
+  await onCluster('Prod, read-only')
 })
 
 test('the switcher changes cluster and stays on the page', async () => {
@@ -79,7 +79,7 @@ test('the switcher changes cluster and stays on the page', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Cluster: Local' }))
   await userEvent.click(await screen.findByRole('menuitem', { name: /Prod/ }))
   await heading('Topics')
-  await onCluster('Prod')
+  await onCluster('Prod, read-only')
 })
 
 test('typing in search does not trigger page shortcuts', async () => {

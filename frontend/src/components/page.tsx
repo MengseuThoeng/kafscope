@@ -4,12 +4,14 @@ import { Link } from 'react-router'
 interface PageProps {
   title: string
   parent?: { label: string; to: string }
+  /** Sits right after the title. */
+  badge?: ReactNode
   actions?: ReactNode
   children: ReactNode
 }
 
 /** Title bar and body shared by every page. `actions` sits on the right of the title. */
-export function Page({ title, parent, actions, children }: PageProps) {
+export function Page({ title, parent, badge, actions, children }: PageProps) {
   return (
     <>
       <title>{`${title} – Kafscope`}</title>
@@ -25,6 +27,7 @@ export function Page({ title, parent, actions, children }: PageProps) {
           </>
         )}
         <h1 className="truncate text-base font-semibold">{title}</h1>
+        {badge}
         {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
       </header>
       <div className="p-5">{children}</div>

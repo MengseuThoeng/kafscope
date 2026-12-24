@@ -12,14 +12,17 @@ import {
   useTestCluster,
   type Cluster,
   type ClusterRequest,
+  type ClusterColor,
   type Mechanism,
 } from './api'
+import { clusterColors, ClusterMark } from './cluster-label'
 import { clusterPath } from './current-cluster'
 
 interface FormState {
   name: string
   servers: string
   readOnly: boolean
+  color: ClusterColor | ''
   tls: boolean
   skipVerify: boolean
   caCert: string
@@ -34,6 +37,7 @@ const initialState = (c?: Cluster): FormState => ({
   name: c?.name ?? '',
   servers: c?.bootstrapServers.join(', ') ?? '',
   readOnly: c?.readOnly ?? false,
+  color: c?.color ?? '',
   tls: c?.tls.enabled ?? false,
   skipVerify: c?.tls.skipVerify ?? false,
   caCert: c?.tls.caCert ?? '',
@@ -51,6 +55,7 @@ const toRequest = (f: FormState, saved?: Cluster): ClusterRequest => ({
   name: f.name,
   bootstrapServers: f.servers.split(/[\s,]+/).filter(Boolean),
   readOnly: f.readOnly,
+  color: f.color,
   tls: {
     enabled: f.tls,
     skipVerify: f.skipVerify,
@@ -149,6 +154,25 @@ function ClusterForm({ cluster, onClose }: { cluster?: Cluster; onClose: () => v
               value={form.servers}
               onChange={(e) => set('servers', e.target.value)}
             />
+          )}
+        </Field>
+        <Field
+          label="Color"
+          hint="Marks this cluster on every page, such as red for production."
+          error={errorFor('color')}
+        >
+          {(control) => (
+            <div className="flex items-center gap-2.5">
+              <Select {...control} value={form.color} onChange={(e) => set('color', e.target.value as FormState['color'])}>
+                <option value="">None</option>
+                {Object.entries(clusterColors).map(([color, { label }]) => (
+                  <option key={color} value={color}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+              <ClusterMark color={form.color} className="size-5 rounded-md" />
+            </div>
           )}
         </Field>
         <Checkbox

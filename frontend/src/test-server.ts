@@ -10,6 +10,7 @@ export const cluster = (over: Partial<Cluster> = {}): Cluster => ({
   name: 'Local',
   bootstrapServers: ['kafka:9092'],
   readOnly: false,
+  color: '',
   managed: false,
   tls: { enabled: false, skipVerify: false, caCert: '', clientCert: '', hasClientKey: false },
   sasl: { mechanism: '', username: '', hasPassword: false },
@@ -162,7 +163,10 @@ export function startServer(clusters: Cluster[], replies: Record<string, Reply> 
         return Response.json(clusters.at(-1), { status: 201 })
       }
       const index = clusters.findIndex((c) => route.endsWith(`/clusters/${c.id}`))
-      if (route.startsWith('PUT') && index >= 0) return Response.json(clusters[index])
+      if (route.startsWith('PUT') && index >= 0) {
+        clusters[index] = { ...clusters[index]!, name: body.name, color: body.color, readOnly: body.readOnly }
+        return Response.json(clusters[index])
+      }
       if (route.startsWith('DELETE') && index >= 0) {
         clusters.splice(index, 1)
         return new Response(null, { status: 204 })

@@ -23,6 +23,11 @@
   --border: #d3dce1;
   --input: #bdc9d0;
   --ring: #8a6500;
+  --label-red: #cb3229;
+  --label-orange: #c65d0e;
+  --label-green: #23875a;
+  --label-blue: #2b69c4;
+  --label-purple: #7d4fc4;
 }
 
 .dark {
@@ -43,6 +48,11 @@
   --border: #26313a;
   --input: #36444f;
   --ring: #f0c24b;
+  --label-red: #f2584f;
+  --label-orange: #ef8a3a;
+  --label-green: #4dbd85;
+  --label-blue: #5a9bee;
+  --label-purple: #a784ea;
 }
 
 @theme inline {
@@ -65,6 +75,11 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-label-red: var(--label-red);
+  --color-label-orange: var(--label-orange);
+  --color-label-green: var(--label-green);
+  --color-label-blue: var(--label-blue);
+  --color-label-purple: var(--label-purple);
 }
 
 @layer base {

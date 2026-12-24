@@ -11,6 +11,7 @@ import { Tab, Tabs } from '@/components/tabs'
 import { Table } from '@/components/ui/table'
 import type { Config } from '@/features/brokers/api'
 import type { Cluster } from '@/features/clusters/api'
+import { CurrentCluster } from '@/features/clusters/cluster-label'
 import { ClusterPage } from '@/features/clusters/cluster-page'
 import { clusterPath } from '@/features/clusters/current-cluster'
 import { SendMessageButton } from '@/features/messages/send-message'
@@ -95,9 +96,7 @@ function TopicView({ cluster, name }: { cluster: Cluster; name: string }) {
         </Facts>
         {t.internal ? (
           <p className="text-xs text-muted-foreground">Internal topic, used by Kafka itself</p>
-        ) : cluster.readOnly ? (
-          <p className="text-xs text-muted-foreground">Read-only cluster</p>
-        ) : (
+        ) : cluster.readOnly ? null : (
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => setDialog('purge')}>
               Purge messages
@@ -250,7 +249,7 @@ function PurgeDialog({ clusterId, name, onClose, onPurged }: DialogProps & { onP
       title="Purge all messages?"
       description={
         <>
-          This deletes every message that is in <TopicName>{name}</TopicName> now. The topic and its settings stay. You
+          This deletes every message that is in <TopicName>{name}</TopicName> on <CurrentCluster /> now. The topic and its settings stay. You
           can't undo this.
         </>
       }
@@ -272,8 +271,8 @@ function DeleteDialog({ clusterId, name, onClose }: DialogProps) {
       title="Delete this topic?"
       description={
         <>
-          This deletes <TopicName>{name}</TopicName> with all its messages and settings. Applications that use it will
-          fail. You can't undo this.
+          This deletes <TopicName>{name}</TopicName> on <CurrentCluster />, with all its messages and settings.
+          Applications that use it will fail. You can't undo this.
         </>
       }
       typeToConfirm={name}
