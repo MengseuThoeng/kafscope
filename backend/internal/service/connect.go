@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/MengseuThoeng/kafscope/backend/internal/account"
 	"github.com/MengseuThoeng/kafscope/backend/internal/kafka"
@@ -169,6 +170,120 @@ func (s *Connect) RestartTask(ctx context.Context, id, connect, name string, tas
 	}, func(c kafka.Connector) bool { return settled(c, kafka.RestartConnector) })
 }
 
+// Plugins lists the kinds of connectors that a Kafka Connect cluster can run.
+func (s *Connect) Plugins(ctx context.Context, id, connect string) ([]kafka.ConnectorPlugin, error) {
+	cl, _, err := s.conns.client(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	p, err := cl.ConnectorPlugins(ctx, connect)
+	return p, connectError(err)
+}
+
+// Settings describes the settings of a kind of connector.
+func (s *Connect) Settings(ctx context.Context, id, connect, class string) ([]kafka.SettingDefinition, error) {
+	cl, _, err := s.conns.client(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	d, err := cl.ConnectorSettings(ctx, connect, class)
+	return d, connectError(err)
+}
+
+// Check says what is wrong with settings, without saving them. Set exists for
+// the settings of a connector that is already there.
+func (s *Connect) Check(ctx context.Context, id, connect, name string, settings []kafka.NewSetting, exists bool) ([]kafka.SettingProblem, error) {
+	if err := checkConnectorName(name); err != nil && !exists {
+		return nil, err
+	}
+	cl, c, err := s.conns.client(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	// The connector may connect to its database for this.
+	if err := writable(c); err != nil {
+		return nil, err
+	}
+	p, err := cl.CheckConnector(ctx, connect, name, settings, exists)
+	return p, connectError(err)
+}
+
+// Create starts a new connector and returns it.
+func (s *Connect) Create(ctx context.Context, id, connect, name string, settings []kafka.NewSetting) (Connector, error) {
+	if err := checkConnectorName(name); err != nil {
+		return Connector{}, err
+	}
+	e := &account.Event{Action: "connector.create", Target: name, Details: "On " + connect}
+	for _, v := range settings {
+		if strings.TrimSpace(v.Name) == "connector.class" {
+			e.Details = v.Value + ", on " + connect
+		}
+	}
+	return s.write(ctx, id, connect, name, e, 0, func(ctx context.Context, cl *kafka.Client) error {
+		return cl.CreateConnector(ctx, connect, name, settings)
+	}, started)
+}
+
+// Update replaces the settings of a connector and returns it.
+func (s *Connect) Update(ctx context.Context, id, connect, name string, settings []kafka.NewSetting) (Connector, error) {
+	e := &account.Event{Action: "connector.update", Target: name, Details: "On " + connect}
+	return s.write(ctx, id, connect, name, e, restartPause, func(ctx context.Context, cl *kafka.Client) error {
+		changed, err := cl.UpdateConnector(ctx, connect, name, settings)
+		if len(changed) > 0 {
+			e.Details = fmt.Sprintf("Changed %s, on %s", strings.Join(changed, ", "), connect)
+		}
+		return err
+	}, started)
+}
+
+// Delete removes a connector. confirm must repeat its name.
+func (s *Connect) Delete(ctx context.Context, id, connect, name, confirm string) error {
+	if confirm != name {
+		return &Error{Code: CodeInvalid, Field: "confirm", Message: "Type the connector name exactly to confirm."}
+	}
+	e := &account.Event{Action: "connector.delete", Target: name, Details: "On " + connect}
+	return s.conns.write(ctx, id, e, func(ctx context.Context, cl *kafka.Client) error {
+		defer s.all.drop(id)
+		if err := cl.DeleteConnector(ctx, connect, name); err != nil {
+			return connectError(err)
+		}
+		await(ctx, func(ctx context.Context) bool {
+			_, err := cl.ConnectorByName(ctx, connect, name)
+			return errors.Is(err, kafka.ErrNoConnector)
+		})
+		return nil
+	})
+}
+
+func checkConnectorName(name string) error {
+	msg := ""
+	switch {
+	case name == "":
+		msg = "Give the connector a name."
+	case name != strings.TrimSpace(name):
+		msg = "Remove the space at the start or end of the name."
+	case len(name) > 200:
+		msg = "Use a name of at most 200 characters."
+	case name == "." || name == ".." || strings.ContainsFunc(name, unicode.IsControl):
+		msg = "Kafka Connect can't use this name. Try letters, numbers and hyphens."
+	default:
+		return nil
+	}
+	return &Error{Code: CodeInvalid, Field: "name", Message: msg}
+}
+
+// started is true once a new or changed connector has its tasks. One that is
+// paused or stopped stays so.
+func started(c kafka.Connector) bool {
+	switch c.State {
+	case kafka.ConnectorPaused, kafka.ConnectorStopped, kafka.ConnectorFailed:
+		return true
+	case kafka.ConnectorRunning:
+		return len(c.Tasks) > 0 && settled(c, kafka.RestartConnector)
+	}
+	return false
+}
+
 func (s *Connect) write(ctx context.Context, id, connect, name string, e *account.Event, pause time.Duration, change func(context.Context, *kafka.Client) error, done func(kafka.Connector) bool) (Connector, error) {
 	var out kafka.Connector
 	err := s.conns.write(ctx, id, e, func(ctx context.Context, cl *kafka.Client) error {
@@ -187,11 +302,16 @@ func (s *Connect) write(ctx context.Context, id, connect, name string, e *accoun
 			return err == nil && done(c)
 		})
 		var err error
-		out, err = cl.ConnectorByName(ctx, connect, name)
+		if out, err = cl.ConnectorByName(ctx, connect, name); err != nil && created(e) {
+			// It exists, but no worker has started it yet.
+			out, err = kafka.Connector{Name: name, State: kafka.ConnectorUnassigned}, nil
+		}
 		return connectError(err)
 	})
 	return Connector{connect, out}, err
 }
+
+func created(e *account.Event) bool { return e.Action == "connector.create" }
 
 // settled is true once the states show that an action was carried out.
 func settled(c kafka.Connector, action kafka.ConnectorAction) bool {
@@ -210,9 +330,14 @@ func settled(c kafka.Connector, action kafka.ConnectorAction) bool {
 }
 
 func connectError(err error) error {
+	if p, ok := errors.AsType[*kafka.SettingProblem](err); ok {
+		return &Error{Code: CodeInvalid, Field: p.Setting, Message: p.Message}
+	}
 	switch p, ok := errors.AsType[*kafka.ConnectProblem](err); {
 	case errors.Is(err, kafka.ErrUnknownAction):
 		return &Error{Code: CodeInvalid, Message: "Use pause, resume, stop, restart or restart-failed."}
+	case errors.Is(err, kafka.ErrConnectorExists) && ok:
+		return &Error{Code: CodeConnectorExists, Field: "name", Message: p.Message}
 	case errors.Is(err, kafka.ErrNoConnector) && ok:
 		return &Error{Code: CodeConnectorNotFound, Message: p.Message}
 	case ok:

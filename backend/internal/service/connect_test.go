@@ -147,8 +147,8 @@ func TestConnect(t *testing.T) {
 		settings[c.Name] = c
 	}
 	for name, want := range map[string]kafka.ConnectorConfig{
-		"connection.url":        {Value: "jdbc:postgresql://u:hidden@db/x?password=hidden&ssl=true"},
-		"old.url":               {Value: "jdbc:oracle:thin:me/hidden@//db:1521/x"},
+		"connection.url":        {Value: "jdbc:postgresql://u:hidden@db/x?password=hidden&ssl=true", Hidden: true},
+		"old.url":               {Value: "jdbc:oracle:thin:me/hidden@//db:1521/x", Hidden: true},
 		"connection.password":   {Hidden: true},
 		"aws.secret.access.key": {Hidden: true},
 		"key.converter":         {Value: "StringConverter"},

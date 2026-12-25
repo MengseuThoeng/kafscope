@@ -15,6 +15,7 @@ const (
 	CodeGroupNotFound     Code = "group_not_found"
 	CodeGroupActive       Code = "group_active"
 	CodeConnectorNotFound Code = "connector_not_found"
+	CodeConnectorExists   Code = "connector_exists"
 	CodeConnect           Code = "connect_error"
 	CodeMessageNotFound   Code = "message_not_found"
 	CodeTooManyTails      Code = "too_many_tails"

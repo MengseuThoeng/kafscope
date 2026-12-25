@@ -48,6 +48,13 @@ var minimum = map[string]account.Role{
 	"DELETE /clusters/{id}/groups/{group}": account.Editor, "POST /clusters/{id}/groups/{group}/reset": account.Editor,
 	"POST /clusters/{id}/groups/{group}/reset/preview": account.Editor,
 	"GET /clusters/{id}/connectors":                    account.Viewer, "GET /clusters/{id}/connectors/{connect}/{name}": account.Viewer,
+	"GET /clusters/{id}/connect/{connect}/plugins":                         account.Viewer,
+	"GET /clusters/{id}/connect/{connect}/plugins/{class}/settings":        account.Viewer,
+	"POST /clusters/{id}/connectors/{connect}":                             account.Editor,
+	"POST /clusters/{id}/connectors/{connect}/check":                       account.Editor,
+	"POST /clusters/{id}/connectors/{connect}/{name}/check":                account.Editor,
+	"PUT /clusters/{id}/connectors/{connect}/{name}":                       account.Editor,
+	"DELETE /clusters/{id}/connectors/{connect}/{name}":                    account.Editor,
 	"POST /clusters/{id}/connectors/{connect}/{name}/{action}":             account.Editor,
 	"POST /clusters/{id}/connectors/{connect}/{name}/tasks/{task}/restart": account.Editor,
 }

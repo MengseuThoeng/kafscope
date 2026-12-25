@@ -73,8 +73,9 @@ type ConnectorTask struct {
 }
 
 type ConnectorConfig struct {
-	Name   string
-	Value  string
+	Name  string
+	Value string
+	// Hidden means that Value is left out, or has "hidden" in place of a password.
 	Hidden bool
 }
 
@@ -139,17 +140,43 @@ func CheckConnect(ctx context.Context, c cluster.Cluster) []string {
 
 func (s *connectServer) label() string { return fmt.Sprintf("Kafka Connect (%s)", s.Name) }
 
-// do sends one request. out may be nil. Errors are a *ConnectProblem.
+type connectRequest struct {
+	timeout      time.Duration
+	method, path string
+	query        url.Values
+	// body is sent as JSON, unless it is nil.
+	body any
+	// secrets are values in the body that an error must not repeat.
+	secrets []string
+}
+
+// do sends one request without a body. out may be nil.
 func (s *connectServer) do(ctx context.Context, timeout time.Duration, method, path string, query url.Values, out any) error {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	return s.send(ctx, connectRequest{timeout: timeout, method: method, path: path, query: query}, out)
+}
+
+// send sends one request. out may be nil. Errors are a *ConnectProblem.
+func (s *connectServer) send(ctx context.Context, r connectRequest, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
-	address := s.URL + path
-	if len(query) > 0 {
-		address += "?" + query.Encode()
+	address := s.URL + r.path
+	if len(r.query) > 0 {
+		address += "?" + r.query.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, method, address, nil)
+	var content io.Reader
+	if r.body != nil {
+		b, err := json.Marshal(r.body)
+		if err != nil {
+			return err
+		}
+		content = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, r.method, address, content)
 	if err != nil {
 		return &ConnectProblem{fmt.Sprintf("The address of %s can't be used.", s.label()), err}
+	}
+	if r.body != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "kafscope")
@@ -166,7 +193,7 @@ func (s *connectServer) do(ctx context.Context, timeout time.Duration, method, p
 	case err != nil:
 		return &ConnectProblem{unreachable(s.label(), s.URL, err), err}
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
-		return s.refused(resp.StatusCode, body)
+		return s.refused(resp.StatusCode, body, r.secrets)
 	case len(body) > maxConnectBody:
 		return &ConnectProblem{fmt.Sprintf("%s sent more than %d MB, so Kafscope stopped reading.", s.label(), maxConnectBody>>20), nil}
 	case out == nil:
@@ -178,7 +205,7 @@ func (s *connectServer) do(ctx context.Context, timeout time.Duration, method, p
 	return nil
 }
 
-func (s *connectServer) refused(status int, body []byte) error {
+func (s *connectServer) refused(status int, body []byte, secrets []string) error {
 	var answer struct {
 		Code    int    `json:"error_code"`
 		Message string `json:"message"`
@@ -194,11 +221,14 @@ func (s *connectServer) refused(status int, body []byte) error {
 		return &ConnectProblem{"This connector or task does not exist. It may have been deleted.", ErrNoConnector}
 	case status == http.StatusNotFound || status == http.StatusMethodNotAllowed:
 		msg = s.label() + " does not support this. It may be too old, or the path of its address is wrong."
+	case status == http.StatusConflict && strings.HasSuffix(answer.Message, "already exists"):
+		return &ConnectProblem{"There already is a connector with this name.", ErrConnectorExists}
 	case status == http.StatusConflict:
 		msg = s.label() + " is moving work between its workers right now. Try again in a few seconds."
 	case known && answer.Message != "":
-		text := toData(maskURLs([]byte(answer.Message)), 500).Bytes
-		msg = fmt.Sprintf("%s refused the request: %s.", s.label(), strings.TrimSuffix(strings.TrimSpace(string(text)), "."))
+		text, _, _ := strings.Cut(answer.Message, ", available connectors are:")
+		text, _, _ = strings.Cut(text, "\nYou can also find the above list")
+		msg = fmt.Sprintf("%s refused the request: %s.", s.label(), strings.TrimSuffix(strings.TrimSpace(clean(text, secrets)), "."))
 	}
 	return &ConnectProblem{msg, nil}
 }
@@ -241,10 +271,7 @@ func toConnector(name string, info connectInfo, status connectStatus) Connector 
 		if v != nil {
 			c.Value = *v
 		}
-		if isSecret(key) && c.Value != "" && !reference.MatchString(c.Value) {
-			c.Value, c.Hidden = "", true
-		}
-		c.Value = maskText(c.Value)
+		c.Value, c.Hidden = maskSetting(key, c.Value)
 		out.Config = append(out.Config, c)
 	}
 	slices.SortFunc(out.Config, func(a, b ConnectorConfig) int { return strings.Compare(a.Name, b.Name) })
@@ -274,6 +301,15 @@ var (
 // isSecret guesses from the name, because Kafka Connect does not say which
 // settings hold secrets. It rather hides too much.
 func isSecret(key string) bool { return secretKey.MatchString(key) }
+
+// maskSetting returns the value that may be shown, and whether it hides a part.
+func maskSetting(key, value string) (shown string, hidden bool) {
+	if isSecret(key) && value != "" && !reference.MatchString(value) {
+		return "", true
+	}
+	shown = maskText(value)
+	return shown, shown != value
+}
 
 func maskText(s string) string { return string(maskURLs([]byte(s))) }
 
