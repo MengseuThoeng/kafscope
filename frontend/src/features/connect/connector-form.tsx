@@ -68,7 +68,7 @@ function Allowed({ cluster, children }: { cluster: Cluster; children: ReactNode 
         ? `${cluster.name} has no Kafka Connect address.`
         : cluster.readOnly
           ? `${cluster.name} is read-only in Kafscope.`
-          : 'Ask an admin to make you an editor.'}
+          : 'Ask an admin to make you an editor of this cluster.'}
     </EmptyState>
   )
 }

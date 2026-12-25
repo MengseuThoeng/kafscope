@@ -20,15 +20,8 @@ import { RuleDialog } from './rule-dialog'
 
 export function AlertsPage() {
   const [editing, setEditing] = useState<Rule | 'new'>()
-  const editor = useCan('editor')
-  const add = editor && (
-    <Button onClick={() => setEditing('new')}>
-      <Plus />
-      Add alert
-    </Button>
-  )
   return (
-    <ClusterPage title="Alerts" actions={() => add}>
+    <ClusterPage title="Alerts" actions={(cluster) => <AddAlert cluster={cluster} onAdd={() => setEditing('new')} />}>
       {(cluster) => (
         <>
           <AlertsView cluster={cluster} onEdit={setEditing} />
@@ -45,6 +38,16 @@ export function AlertsPage() {
   )
 }
 
+function AddAlert({ cluster, onAdd }: { cluster: Cluster; onAdd: () => void }) {
+  if (!useCan('editor', cluster.id)) return null
+  return (
+    <Button onClick={onAdd}>
+      <Plus />
+      Add alert
+    </Button>
+  )
+}
+
 const minute = (time: string) => formatTime(Date.parse(time)).slice(0, 16)
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -58,7 +61,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function AlertsView({ cluster, onEdit }: { cluster: Cluster; onEdit: (rule: Rule) => void }) {
   const alerts = useQuery(alertsQuery(cluster.id))
-  const editor = useCan('editor')
+  const editor = useCan('editor', cluster.id)
   const admin = useCan('admin')
   const [removing, setRemoving] = useState<Rule>()
   const remove = useRemoveRule(cluster.id)

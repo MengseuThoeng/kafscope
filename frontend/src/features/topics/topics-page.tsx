@@ -8,7 +8,7 @@ import { QueryError } from '@/components/query-error'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/field'
 import { Table } from '@/components/ui/table'
-import { useCan, useCanChange } from '@/features/auth/api'
+import { useCanChange } from '@/features/auth/api'
 import type { Cluster } from '@/features/clusters/api'
 import { ClusterPage } from '@/features/clusters/cluster-page'
 import { clusterPath } from '@/features/clusters/current-cluster'
@@ -19,19 +19,10 @@ import { TopicState } from './topic-state'
 
 export function TopicsPage() {
   const [creating, setCreating] = useState(false)
-  const editor = useCan('editor')
   return (
     <ClusterPage
       title="Topics"
-      actions={(cluster) =>
-        editor &&
-        !cluster.readOnly && (
-          <Button onClick={() => setCreating(true)}>
-            <Plus />
-            Create topic
-          </Button>
-        )
-      }
+      actions={(cluster) => <CreateTopic cluster={cluster} onCreate={() => setCreating(true)} />}
     >
       {(cluster) => (
         <>
@@ -42,6 +33,16 @@ export function TopicsPage() {
         </>
       )}
     </ClusterPage>
+  )
+}
+
+function CreateTopic({ cluster, onCreate }: { cluster: Cluster; onCreate: () => void }) {
+  if (!useCanChange(cluster)) return null
+  return (
+    <Button onClick={onCreate}>
+      <Plus />
+      Create topic
+    </Button>
   )
 }
 

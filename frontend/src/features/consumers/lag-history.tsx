@@ -52,7 +52,7 @@ export function LagHistory({ clusterId, group }: { clusterId: string; group: str
   const [table, setTable] = useState(false)
   const [adding, setAdding] = useState(false)
   const [added, setAdded] = useState(false)
-  const editor = useCan('editor')
+  const editor = useCan('editor', clusterId)
   const history = useQuery(historyQuery(clusterId, group, topic, hours))
   const alerts = useQuery(alertsQuery(clusterId))
 

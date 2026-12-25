@@ -8,7 +8,9 @@ import type { Role } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
 
-const as = (role: Role) => ({ 'GET /session': { body: { login: true, user: { id: 'u1', name: 'ann', role } } } })
+const as = (role: Role, clusters: Record<string, Role> = {}) => ({
+  'GET /session': { body: { login: true, user: { id: 'u1', name: 'ann', role, clusters } } },
+})
 const signedOut = { 'GET /session': { body: { login: true, user: null } } }
 const open = (at: string) =>
   render(
@@ -93,6 +95,52 @@ test('editors change topics but not connections', async () => {
   expect(screen.queryByRole('link', { name: 'Edit Local' })).toBeNull()
 })
 
+test('the role on a cluster decides what is offered there', async () => {
+  const both = [cluster(), cluster({ id: 'c2', name: 'Prod' })]
+  startServer(both, as('viewer', { c1: 'editor' }))
+  const first = open('/c/c1/topics')
+  await screen.findByRole('button', { name: 'Create topic' })
+  first.unmount()
+
+  startServer(both, as('editor', { c2: 'viewer' }))
+  const second = open('/c/c2/topics')
+  await screen.findByRole('link', { name: 'orders' })
+  expect(screen.queryByRole('button', { name: 'Create topic' })).toBeNull()
+  second.unmount()
+  const third = open('/c/c2/alerts')
+  await screen.findByText(/That takes an editor/)
+  expect(screen.queryByRole('button', { name: 'Add alert' })).toBeNull()
+  third.unmount()
+
+  startServer([], as('none'))
+  open('/clusters')
+  await screen.findByText('There are no clusters for you yet')
+})
+
+test('gives a user another role on one cluster', async () => {
+  const user = userEvent.setup()
+  const bob = { id: 'u2', name: 'bob', role: 'viewer', clusters: { c1: 'editor', gone: 'none' }, lastSeen: null }
+  const requests = startServer([cluster(), cluster({ id: 'c2', name: 'Prod' })], {
+    ...as('admin'),
+    'GET /users': { body: [bob] },
+    'PATCH /users/u2': { body: {} },
+  })
+  open('/users')
+  await screen.findByText('Local: Editor')
+  await user.click(screen.getByRole('button', { name: 'Edit bob' }))
+  await user.selectOptions(await screen.findByLabelText('Role on Local'), '')
+  await user.selectOptions(screen.getByLabelText('Role on Prod'), 'No access')
+  await user.click(screen.getByRole('button', { name: 'Save changes' }))
+  expect(requests.find((r) => r.route === 'PATCH /users/u2')!.body).toEqual({
+    role: 'viewer',
+    clusters: { c2: 'none', gone: 'none' },
+  })
+
+  await user.click(await screen.findByRole('button', { name: 'Edit bob' }))
+  await user.selectOptions(screen.getByLabelText('Role'), 'admin')
+  expect(screen.queryByLabelText('Role on Local')).toBeNull()
+})
+
 test('adds and edits users', async () => {
   const user = userEvent.setup()
   const requests = startServer([cluster()], {
@@ -116,7 +164,7 @@ test('adds and edits users', async () => {
   await user.click(dialog.getByRole('button', { name: 'Generate' }))
   await user.click(dialog.getByRole('button', { name: 'Add user' }))
   await dialog.findByText('Enter a username.')
-  expect(requests.find((r) => r.route === 'PATCH /users/u2')!.body).toEqual({ role: 'editor' })
+  expect(requests.find((r) => r.route === 'PATCH /users/u2')!.body).toEqual({ role: 'editor', clusters: {} })
   expect(requests.find((r) => r.route === 'POST /users')!.body.password).toMatch(/^([a-z2-9]{5}-){3}[a-z2-9]{5}$/)
   await user.click(dialog.getByRole('button', { name: 'Cancel' }))
 

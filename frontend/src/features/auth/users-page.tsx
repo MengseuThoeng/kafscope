@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog, FormDialog } from '@/components/ui/dialog'
 import { Field, Input, Select } from '@/components/ui/field'
 import { Table } from '@/components/ui/table'
+import { clustersQuery } from '@/features/clusters/api'
+import { ClusterMark } from '@/features/clusters/cluster-label'
 import { ApiError } from '@/lib/api'
 import { formatTime } from '@/lib/format'
 import { AdminPage } from './admin-page'
@@ -106,6 +108,7 @@ function SetUpLogin() {
 
 function UserList({ me, onEdit }: { me?: string; onEdit: (user: ListedUser) => void }) {
   const users = useQuery(usersQuery)
+  const { data: clusters = [] } = useQuery(clustersQuery)
   const [search, setSearch] = useState('')
   const [removing, setRemoving] = useState<ListedUser>()
   const remove = useRemoveUser()
@@ -148,7 +151,17 @@ function UserList({ me, onEdit }: { me?: string; onEdit: (user: ListedUser) => v
                   {u.name}
                   {u.id === me && <span className="ml-2 text-xs font-normal text-muted-foreground">You</span>}
                 </td>
-                <td title={roles[u.role].hint}>{roles[u.role].label}</td>
+                <td className="min-w-40">
+                  <span title={roles[u.role].hint}>{roles[u.role].label}</span>
+                  {clusters
+                    .filter((c) => u.clusters?.[c.id])
+                    .map((c) => (
+                      <p key={c.id} className="mt-0.5 text-xs text-muted-foreground">
+                        <ClusterMark color={c.color} className="mr-1.5" />
+                        {c.name}: {roles[u.clusters![c.id]!].label}
+                      </p>
+                    ))}
+                </td>
                 <td className="whitespace-nowrap tabular-nums">
                   {u.lastSeen ? (
                     formatTime(Date.parse(u.lastSeen)).slice(0, 16)
@@ -208,6 +221,7 @@ function UserDialog({ user, onClose }: { user?: ListedUser; onClose: () => void 
   const save = useSaveUser()
   const [username, setUsername] = useState('')
   const [role, setRole] = useState<Role>(user?.role ?? 'viewer')
+  const [onClusters, setOnClusters] = useState<Record<string, Role>>(user?.clusters ?? {})
   const [password, setPassword] = useState('')
   const field = save.error instanceof ApiError ? save.error.field : undefined
   const errorFor = (f: string) => (field === f ? save.error?.message : undefined)
@@ -215,10 +229,10 @@ function UserDialog({ user, onClose }: { user?: ListedUser; onClose: () => void 
     <FormDialog title={user ? `Edit ${user.name}` : 'Add user'} onClose={onClose}>
       <form
         noValidate
-        className="space-y-4 p-5"
+        className="min-h-0 space-y-4 overflow-y-auto p-5"
         onSubmit={(e) => {
           e.preventDefault()
-          save.mutate({ id: user?.id, username, role, password }, { onSuccess: onClose })
+          save.mutate({ id: user?.id, username, role, clusters: role === 'admin' ? {} : onClusters, password }, { onSuccess: onClose })
         }}
       >
         {!user && (
@@ -247,6 +261,9 @@ function UserDialog({ user, onClose }: { user?: ListedUser; onClose: () => void 
             </Select>
           )}
         </Field>
+        {role !== 'admin' && (
+          <ClusterRoles value={onClusters} onChange={setOnClusters} error={errorFor('clusters')} />
+        )}
         <Field
           label={user ? 'New password' : 'Password'}
           hint={
@@ -289,5 +306,62 @@ function UserDialog({ user, onClose }: { user?: ListedUser; onClose: () => void 
         </div>
       </form>
     </FormDialog>
+  )
+}
+
+interface ClusterRolesProps {
+  value: Record<string, Role>
+  onChange: (value: Record<string, Role>) => void
+  error?: string
+}
+
+/** Lets a user have another role on single clusters. */
+function ClusterRoles({ value, onChange, error }: ClusterRolesProps) {
+  const { data: clusters = [] } = useQuery(clustersQuery)
+  if (clusters.length === 0) return null
+  const set = (id: string, next: string) => {
+    const { [id]: _old, ...others } = value
+    onChange(next ? { ...others, [id]: next as Role } : others)
+  }
+  return (
+    <fieldset className="min-w-0 rounded-md border">
+      <legend className="sr-only">Role on each cluster</legend>
+      <div className="border-b px-3 py-2.5">
+        <p aria-hidden="true" className="font-medium">
+          Role on each cluster
+        </p>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          The role above is for clusters that you leave as they are, and for new ones.
+        </p>
+      </div>
+      <ul className="max-h-60 divide-y overflow-y-auto">
+        {clusters.map((c) => (
+          <li key={c.id} className="flex items-center justify-between gap-3 px-3 py-2">
+            <span className="flex min-w-0 items-center">
+              <ClusterMark color={c.color} className="mr-2" />
+              <span className="min-w-0 break-words">{c.name}</span>
+            </span>
+            <Select
+              aria-label={`Role on ${c.name}`}
+              className={value[c.id] ? 'w-36 shrink-0 sm:w-44' : 'w-36 shrink-0 sm:w-44 text-muted-foreground'}
+              value={value[c.id] ?? ''}
+              onChange={(e) => set(c.id, e.target.value)}
+            >
+              <option value="">As above</option>
+              {(['none', 'viewer', 'editor'] as const).map((r) => (
+                <option key={r} value={r}>
+                  {roles[r].label}
+                </option>
+              ))}
+            </Select>
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <p role="alert" className="border-t px-3 py-2 text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </fieldset>
   )
 }

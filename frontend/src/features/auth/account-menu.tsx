@@ -35,7 +35,7 @@ export function AccountMenu() {
             <DropdownMenu.Label className="px-2 py-1.5">
               <span className="block truncate font-medium">{user ? user.name : 'Login is off'}</span>
               <span className="block text-xs text-muted-foreground">
-                {user ? roles[user.role].label : 'Everyone who opens Kafscope can do everything.'}
+                {user ? (Object.keys(user.clusters ?? {}).length > 0 ? 'Your role depends on the cluster.' : roles[user.role].label) : 'Everyone who opens Kafscope can do everything.'}
               </span>
             </DropdownMenu.Label>
             <DropdownMenu.Separator className="my-1 h-px bg-border" />

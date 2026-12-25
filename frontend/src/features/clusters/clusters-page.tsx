@@ -41,10 +41,10 @@ export function ClustersPage() {
       {!clusters && query.isError ? (
         <QueryError title="Can't load clusters" query={query} />
       ) : clusters?.length === 0 ? (
-        <EmptyState title={admin ? 'Connect your first cluster' : 'There are no clusters yet'} action={addButton}>
+        <EmptyState title={admin ? 'Connect your first cluster' : 'There are no clusters for you yet'} action={addButton}>
           {admin
             ? 'Add the address of a Kafka cluster to browse its topics, messages and consumer groups.'
-            : 'Ask an admin to add a Kafka cluster.'}
+            : 'Ask an admin to give you access to one, or to add it.'}
         </EmptyState>
       ) : shown ? (
         <>
