@@ -2,7 +2,7 @@
 
 Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
 
-## Unreleased
+## 0.7.0 - 2026-12-26
 
 - **Create, edit and delete connectors.** The form shows the settings that a connector needs, with descriptions from the connector itself, or is filled in from JSON. Kafka Connect checks the settings before they are saved, and problems show at the setting. Passwords stay hidden and are kept, unless the connector is pointed at another server.
 - The sample setup has a PostgreSQL database and the Debezium connector. Run `docker compose up --build` to get them.
