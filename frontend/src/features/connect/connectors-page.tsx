@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
+import { Plus } from 'lucide-react'
 import { Link } from 'react-router'
 import { LinkRow, Pages, SearchField, SortHeader, useListParams } from '@/components/list'
 import { EmptyState } from '@/components/page'
 import { QueryError } from '@/components/query-error'
 import { Button } from '@/components/ui/button'
 import { Table } from '@/components/ui/table'
-import { useCan } from '@/features/auth/api'
+import { useCan, useCanChange } from '@/features/auth/api'
 import type { Cluster } from '@/features/clusters/api'
 import { ClusterPage } from '@/features/clusters/cluster-page'
 import { clusterPath } from '@/features/clusters/current-cluster'
@@ -16,7 +17,7 @@ import { ConnectorState, TaskSummary, shortClass } from './connector-state'
 export function ConnectorsPage() {
   const admin = useCan('admin')
   return (
-    <ClusterPage title="Connect">
+    <ClusterPage title="Connect" actions={(cluster) => cluster.connect.length > 0 && <NewConnector cluster={cluster} />}>
       {(cluster, status) =>
         cluster.connect.length > 0 ? (
           <ConnectorList key={cluster.id} cluster={cluster} shown={status.warnings} />
@@ -47,6 +48,18 @@ export function ConnectorsPage() {
         )
       }
     </ClusterPage>
+  )
+}
+
+function NewConnector({ cluster }: { cluster: Cluster }) {
+  if (!useCanChange(cluster)) return null
+  return (
+    <Button asChild>
+      <Link to={clusterPath(cluster.id, 'connect/new')}>
+        <Plus />
+        New connector
+      </Link>
+    </Button>
   )
 }
 
@@ -133,7 +146,7 @@ function ConnectorList({ cluster, shown }: { cluster: Cluster; shown: string[] }
         <p className="text-muted-foreground">No connector matches that search.</p>
       ) : data.problems.length === 0 ? (
         <EmptyState title="There are no connectors yet">
-          A connector shows up here once someone creates it in Kafka Connect.
+          A connector copies data between Kafka and another system, such as a database.
         </EmptyState>
       ) : null}
     </>

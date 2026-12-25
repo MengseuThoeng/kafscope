@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Fact, Facts } from '@/components/facts'
 import { QueryError } from '@/components/query-error'
 import { Tab, Tabs } from '@/components/tabs'
@@ -14,7 +14,7 @@ import { CurrentCluster } from '@/features/clusters/cluster-label'
 import { ClusterPage } from '@/features/clusters/cluster-page'
 import { clusterPath } from '@/features/clusters/current-cluster'
 import { formatNumber } from '@/lib/format'
-import { connectorQuery, useChangeConnector, type Action, type ConnectorDetails, type ConnectorSetting, type ConnectorTask } from './api'
+import { connectorQuery, useChangeConnector, useDeleteConnector, type Action, type ConnectorDetails, type ConnectorSetting, type ConnectorTask } from './api'
 import { ConnectorState, TaskSummary, reasonIn } from './connector-state'
 import { direction } from './connectors-page'
 
@@ -54,7 +54,10 @@ function ConnectorView({ cluster, connect, name }: { cluster: Cluster; connect: 
   const settings = params.get('tab') === 'settings'
   const connector = useQuery(connectorQuery(cluster.id, connect, name))
   const change = useChangeConnector(cluster.id, connect, name)
+  const remove = useDeleteConnector(cluster.id, connect, name)
+  const navigate = useNavigate()
   const [confirming, setConfirming] = useState<keyof typeof confirmations>()
+  const [deleting, setDeleting] = useState(false)
 
   if (connector.isError && !connector.data) {
     return (
@@ -141,6 +144,9 @@ function ConnectorView({ cluster, connect, name }: { cluster: Cluster; connect: 
                 Stop
               </Button>
             )}
+            <Button variant="outline" disabled={change.isPending} onClick={() => setDeleting(true)}>
+              Delete
+            </Button>
           </div>
         )}
       </div>
@@ -175,7 +181,10 @@ function ConnectorView({ cluster, connect, name }: { cluster: Cluster; connect: 
         <Tab to="?tab=settings" label="Settings" active={settings} />
       </Tabs>
       {settings ? (
-        <Settings settings={c.config} />
+        <Settings
+          settings={c.config}
+          edit={canChange ? clusterPath(cluster.id, `connect/${encodeURIComponent(connect)}/${encodeURIComponent(name)}/edit`) : undefined}
+        />
       ) : (
         <>
           <Tasks
@@ -187,6 +196,30 @@ function ConnectorView({ cluster, connect, name }: { cluster: Cluster; connect: 
         </>
       )}
 
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this connector?"
+          description={
+            <>
+              This stops it on <CurrentCluster /> and deletes its settings, with any passwords in them.{' '}
+              {c.type === 'sink'
+                ? 'Topics and what it has already written stay, and so does its consumer group.'
+                : 'Topics and their messages stay. Kafka Connect remembers how far it got, so a new connector with the same name continues there.'}
+            </>
+          }
+          typeToConfirm={name}
+          action="Delete connector"
+          pending={remove.isPending}
+          error={remove.error?.message}
+          onConfirm={(typed) =>
+            remove.mutate(typed, { onSuccess: () => void navigate(clusterPath(cluster.id, 'connect')) })
+          }
+          onClose={() => {
+            setDeleting(false)
+            remove.reset()
+          }}
+        />
+      )}
       {confirming && confirmation && (
         <ConfirmDialog
           title={confirmation.title}
@@ -316,7 +349,8 @@ function Topics({ clusterId, topics }: { clusterId: string; topics: string[] }) 
   )
 }
 
-function Settings({ settings }: { settings: ConnectorSetting[] }) {
+/** `edit` is where they can be changed, if the user may. */
+function Settings({ settings, edit }: { settings: ConnectorSetting[]; edit?: string }) {
   const [search, setSearch] = useState('')
   const text = search.trim().toLowerCase()
   const shown = settings.filter((s) => s.name.toLowerCase().includes(text) || s.value.toLowerCase().includes(text))
@@ -335,6 +369,11 @@ function Settings({ settings }: { settings: ConnectorSetting[] }) {
         <p role="status" className="ml-auto text-xs text-muted-foreground tabular-nums">
           {formatNumber(shown.length)} of {formatNumber(settings.length)}
         </p>
+        {edit && (
+          <Button asChild variant="outline">
+            <Link to={edit}>Edit settings</Link>
+          </Button>
+        )}
       </div>
       {shown.length === 0 ? (
         <p className="text-muted-foreground">No setting matches.</p>

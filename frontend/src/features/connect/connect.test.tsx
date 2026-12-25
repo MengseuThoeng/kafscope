@@ -4,7 +4,9 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { App } from '@/app'
 import { cluster, connector, connectorDetails, connectorPage, startServer } from '@/test-server'
+import type { SettingDefinition } from './api'
 import { reasonIn } from './connector-state'
+import { parseConnector } from './paste-json'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -129,4 +131,154 @@ test('the cluster form has several Connect addresses and keeps saved passwords',
   ])
   await user.click(second.getByRole('button', { name: 'Remove' }))
   expect(screen.queryByRole('group', { name: 'Kafka Connect 2' })).toBeNull()
+})
+
+const definition = (name: string, over: Partial<SettingDefinition> = {}): SettingDefinition => ({
+  name,
+  label: '',
+  type: 'STRING',
+  required: false,
+  default: null,
+  importance: 'LOW',
+  help: '',
+  values: [],
+  ...over,
+})
+const pg = 'io.debezium.PostgresConnector'
+const editor = {
+  'GET /clusters/c1/connect/main/plugins': { body: [{ class: pg, type: 'source', version: '3' }] },
+  [`GET /clusters/c1/connect/main/plugins/${pg}/settings`]: {
+    body: [
+      definition('db.password', { type: 'PASSWORD', importance: 'HIGH' }),
+      definition('db.host', { required: true, help: 'Where it is. It must be reachable.' }),
+      definition('snapshot', { type: 'BOOLEAN', default: 'true' }),
+    ],
+  },
+}
+
+test('creates a connector, and shows what Kafka Connect finds wrong at the setting', async () => {
+  const user = userEvent.setup()
+  const checks = [
+    { setting: 'db.host', message: 'Login failed.' },
+    { setting: 'topic.prefix', message: 'This needs a value.' },
+  ]
+  const check = { body: { problems: checks } }
+  const requests = startServer([withConnect], {
+    ...editor,
+    'POST /clusters/c1/connectors/main/check': check,
+    'POST /clusters/c1/connectors/main': { status: 201, body: connectorDetails({ name: 'pg' }) },
+    'GET /clusters/c1/connectors/main/pg': { body: connectorDetails({ name: 'pg' }) },
+  })
+  open('/c/c1/connect/new')
+  await user.selectOptions(await screen.findByLabelText('Class'), await screen.findByRole('option', { name: 'PostgresConnector' }))
+  await user.type(screen.getByLabelText('Name'), 'pg')
+  await user.type(await screen.findByLabelText('db.host'), 'db')
+  const password = screen.getByLabelText<HTMLInputElement>('db.password')
+  expect(password.type).toBe('password')
+  await user.type(password, 'pw')
+  expect(screen.queryByLabelText('snapshot')).toBeNull()
+  await user.type(screen.getByLabelText('Add a setting'), 'snapshot{Enter}')
+  await user.selectOptions(screen.getByLabelText('snapshot'), 'false')
+  await user.click(screen.getByRole('button', { name: 'Create connector' }))
+
+  await screen.findByText('Fix 2 settings above, then try again.')
+  screen.getByText('Login failed.')
+  expect(requests.some((r) => r.route === 'POST /clusters/c1/connectors/main')).toBe(false)
+  await user.type(screen.getByLabelText('topic.prefix'), 'shop')
+  check.body.problems = []
+  await user.click(screen.getByRole('button', { name: 'Create connector' }))
+  await screen.findByRole('heading', { name: 'pg' })
+  expect(requests.find((r) => r.route === 'POST /clusters/c1/connectors/main')!.body).toEqual({
+    name: 'pg',
+    settings: [
+      { name: 'connector.class', value: pg },
+      { name: 'db.host', value: 'db' },
+      { name: 'db.password', value: 'pw' },
+      { name: 'snapshot', value: 'false' },
+      { name: 'topic.prefix', value: 'shop' },
+    ],
+  })
+})
+
+test('editing keeps secrets that were not shown', async () => {
+  const user = userEvent.setup()
+  const now = connectorDetails({
+    class: pg,
+    config: [
+      { name: 'connector.class', value: pg, hidden: false },
+      { name: 'db.host', value: 'db', hidden: false },
+      { name: 'db.password', value: '', hidden: true },
+      { name: 'db.url', value: 'pg://u:hidden@db', hidden: true },
+      { name: 'name', value: 'orders-sink', hidden: false },
+      { name: 'old', value: '1', hidden: false },
+    ],
+  })
+  const requests = startServer([withConnect], {
+    ...editor,
+    [`GET ${path}`]: { body: now },
+    [`POST ${path}/check`]: { body: { problems: [] } },
+    [`PUT ${path}`]: { body: now },
+  })
+  open('/c/c1/connect/main/orders-sink?tab=settings')
+  await user.click(await screen.findByRole('link', { name: 'Edit settings' }))
+  const host = await screen.findByLabelText('db.host')
+  await user.clear(host)
+  await user.type(host, 'db2')
+  await user.click(screen.getByRole('button', { name: 'Remove old' }))
+  expect(screen.queryByLabelText('name')).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Check settings' }))
+  await screen.findByText('Kafka Connect found no problems.')
+  expect(requests.some((r) => r.route.startsWith('PUT'))).toBe(false)
+  await user.click(screen.getByRole('button', { name: 'Save and restart' }))
+  await screen.findByRole('link', { name: 'Tasks' })
+  expect(requests.find((r) => r.route === `PUT ${path}`)!.body).toEqual({
+    settings: [
+      { name: 'connector.class', keep: true },
+      { name: 'db.host', value: 'db2' },
+      { name: 'db.password', keep: true },
+      { name: 'db.url', keep: true },
+    ],
+  })
+})
+
+test('fills in the form from JSON', async () => {
+  expect(parseConnector('{"name":"a","config":{"x":1,"y":true,"z":null,"name":"a"}}')).toEqual({ name: 'a', config: { x: '1', y: 'true' } })
+  expect(parseConnector('{"name":"b","x":"1"}')).toEqual({ name: 'b', config: { x: '1' } })
+  expect(() => parseConnector('{')).toThrow('not valid JSON')
+  expect(() => parseConnector('{"x":[1]}')).toThrow('must be text')
+  expect(() => parseConnector('{"x":12345678901234567890}')).toThrow('in quotes')
+
+  const user = userEvent.setup()
+  startServer([withConnect], editor)
+  open('/c/c1/connect/new')
+  await user.click(await screen.findByRole('button', { name: 'Paste JSON' }))
+  await user.click(screen.getByLabelText('Settings'))
+  await user.paste(`{"name":"pg","config":{"connector.class":"${pg}","db.host":"h","own":"line 1\\nline 2"}}`)
+  await user.click(screen.getByRole('button', { name: 'Fill in' }))
+  expect((await screen.findByLabelText<HTMLInputElement>('db.host')).value).toBe('h')
+  expect(screen.getByLabelText<HTMLTextAreaElement>('own').value).toBe('line 1\nline 2')
+  expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe('pg')
+})
+
+test('deletes a connector after its name is typed', async () => {
+  const user = userEvent.setup()
+  const requests = startServer([withConnect], {
+    [`GET ${path}`]: { body: connectorDetails() },
+    [`DELETE ${path}`]: { status: 204 },
+    'GET /clusters/c1/connectors?sort=state&page=1': { body: connectorPage([]) },
+  })
+  open('/c/c1/connect/main/orders-sink')
+  await user.click(await screen.findByRole('button', { name: 'Delete' }))
+  const confirm = screen.getByRole<HTMLButtonElement>('button', { name: 'Delete connector' })
+  expect(confirm.disabled).toBe(true)
+  await user.type(screen.getByLabelText('Type the name to confirm'), 'orders-sink')
+  await user.click(confirm)
+  await screen.findByText('There are no connectors yet')
+  expect(requests.find((r) => r.route === `DELETE ${path}`)!.body).toEqual({ confirm: 'orders-sink' })
+})
+
+test('viewers and read-only clusters get no form', async () => {
+  startServer([cluster({ readOnly: true, connect: [main] })])
+  open('/c/c1/connect/new')
+  await screen.findByText("You can't change connectors here")
 })

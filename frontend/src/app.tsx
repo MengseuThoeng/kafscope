@@ -13,6 +13,7 @@ import { clustersQuery } from '@/features/clusters/api'
 import { ClusterDialog } from '@/features/clusters/cluster-form'
 import { ClustersPage } from '@/features/clusters/clusters-page'
 import { clusterPath, useCurrentCluster } from '@/features/clusters/current-cluster'
+import { EditConnectorPage, NewConnectorPage } from '@/features/connect/connector-form'
 import { ConnectorPage } from '@/features/connect/connector-page'
 import { ConnectorsPage } from '@/features/connect/connectors-page'
 import { ConsumersPage } from '@/features/consumers/consumers-page'
@@ -66,7 +67,9 @@ export function App() {
             <Route path="c/:clusterId/consumers" element={<ConsumersPage />} />
             <Route path="c/:clusterId/consumers/:group" element={<GroupPage />} />
             <Route path="c/:clusterId/connect" element={<ConnectorsPage />} />
+            <Route path="c/:clusterId/connect/new" element={<NewConnectorPage />} />
             <Route path="c/:clusterId/connect/:connect/:name" element={<ConnectorPage />} />
+            <Route path="c/:clusterId/connect/:connect/:name/edit" element={<EditConnectorPage />} />
             <Route path="c/:clusterId/messages" element={<MessagesPage />} />
             <Route path="c/:clusterId/messages/:topic" element={<TopicMessagesPage />} />
             <Route path="*" element={<NotFoundPage />} />

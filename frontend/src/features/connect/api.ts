@@ -28,7 +28,7 @@ export interface ConnectorTask {
 export interface ConnectorSetting {
   name: string
   value: string
-  /** True for a value that looks like a secret. The server does not send it. */
+  /** True for a value that looks like a secret. It is empty, or has "hidden" in place of the password. */
   hidden: boolean
 }
 
@@ -90,6 +90,97 @@ export function useChangeConnector(cluster: string, connect: string, name: strin
     onSuccess: (data) => {
       client.setQueryData(queryKey, data)
       void client.invalidateQueries({ queryKey: ['cluster', cluster, 'connectors'] })
+    },
+  })
+}
+
+/** A kind of connector that a Kafka Connect cluster can run. */
+export interface Plugin {
+  class: string
+  type: 'source' | 'sink'
+  version: string
+}
+
+export interface SettingDefinition {
+  name: string
+  /** A readable name, or empty. */
+  label: string
+  /** As in Kafka, such as STRING, INT, BOOLEAN, LIST or PASSWORD. */
+  type: string
+  required: boolean
+  default: string | null
+  importance: 'HIGH' | 'MEDIUM' | 'LOW'
+  help: string
+  /** Suggestions. */
+  values: string[]
+}
+
+/** `keep` leaves the value as it is, for secrets that were not shown. */
+export interface NewSetting {
+  name: string
+  value?: string
+  keep?: boolean
+}
+
+export interface SettingProblem {
+  /** Empty if it is about all of them. */
+  setting: string
+  message: string
+}
+
+const pluginsPath = (cluster: string, connect: string) =>
+  `/clusters/${encodeURIComponent(cluster)}/connect/${encodeURIComponent(connect)}/plugins`
+
+export const pluginsQuery = (cluster: string, connect: string) =>
+  queryOptions({
+    queryKey: ['cluster', cluster, 'connect-plugins', connect],
+    queryFn: ({ signal }) => api<Plugin[]>(pluginsPath(cluster, connect), { signal }),
+    staleTime: 60_000,
+    retry: false,
+  })
+
+export const definitionsQuery = (cluster: string, connect: string, className: string) =>
+  queryOptions({
+    queryKey: ['cluster', cluster, 'connect-plugins', connect, className],
+    queryFn: ({ signal }) =>
+      api<SettingDefinition[]>(`${pluginsPath(cluster, connect)}/${encodeURIComponent(className)}/settings`, { signal }),
+    staleTime: 5 * 60_000,
+    retry: false,
+  })
+
+export interface ConnectorInput {
+  connect: string
+  name: string
+  settings: NewSetting[]
+}
+
+/** Checks the settings, and then saves them unless `onlyCheck` is set. Returns what is wrong with them. */
+export function useSaveConnector(cluster: string, exists: boolean) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ connect, name, settings, onlyCheck }: ConnectorInput & { onlyCheck: boolean }) => {
+      const parent = `${connectorsPath(cluster)}/${encodeURIComponent(connect)}`
+      const path = exists ? connectorPath(cluster, connect, name) : parent
+      const body = exists ? { settings } : { name, settings }
+      const { problems } = await api<{ problems: SettingProblem[] }>(`${path}/check`, { method: 'POST', body })
+      if (onlyCheck || problems.length > 0) return problems
+      const { queryKey } = connectorQuery(cluster, connect, name)
+      await client.cancelQueries({ queryKey })
+      client.setQueryData(queryKey, await api<ConnectorDetails>(path, { method: exists ? 'PUT' : 'POST', body }))
+      void client.invalidateQueries({ queryKey: ['cluster', cluster, 'connectors'] })
+      return problems
+    },
+  })
+}
+
+export function useDeleteConnector(cluster: string, connect: string, name: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (confirm: string) =>
+      api<void>(connectorPath(cluster, connect, name), { method: 'DELETE', body: { confirm } }),
+    onSuccess: () => {
+      client.removeQueries({ queryKey: connectorQuery(cluster, connect, name).queryKey })
+      return client.invalidateQueries({ queryKey: ['cluster', cluster, 'connectors'] })
     },
   })
 }
