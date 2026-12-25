@@ -53,7 +53,7 @@ func (s *Messages) PreviewResend(ctx context.Context, id, topic string, r Resend
 	if err != nil {
 		return ResendResult{}, err
 	}
-	if err := writable(c); err != nil {
+	if err := writable(ctx, c); err != nil {
 		return ResendResult{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, writeTimeout)

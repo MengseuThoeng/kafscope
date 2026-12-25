@@ -67,12 +67,20 @@ type ClusterInput struct {
 	ConnectPasswords []*string
 }
 
+// List returns the clusters that the user may see.
 func (s *Clusters) List(ctx context.Context) ([]cluster.Cluster, error) {
 	saved, err := s.store.List(ctx)
-	return slices.Concat(s.managed, saved), err
+	return slices.DeleteFunc(slices.Concat(s.managed, saved), func(c cluster.Cluster) bool {
+		return !roleOn(ctx, c.ID).Includes(account.Viewer)
+	}), err
 }
 
+// Get is how everything finds a cluster, so this is where one that the user may
+// not see does not exist.
 func (s *Clusters) Get(ctx context.Context, id string) (cluster.Cluster, error) {
+	if !roleOn(ctx, id).Includes(account.Viewer) {
+		return cluster.Cluster{}, ErrNoCluster
+	}
 	if i := slices.IndexFunc(s.managed, func(c cluster.Cluster) bool { return c.ID == id }); i >= 0 {
 		return s.managed[i], nil
 	}
@@ -332,10 +340,13 @@ func fieldError(err error) error {
 	return err
 }
 
+// ErrNoCluster is also the answer to users who may not know that it exists.
+var ErrNoCluster = &Error{Code: CodeNotFound, Message: "This cluster does not exist. It may have been removed."}
+
 func storeError(err error) error {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		return &Error{Code: CodeNotFound, Message: "This cluster does not exist. It may have been removed."}
+		return ErrNoCluster
 	case errors.Is(err, store.ErrNameTaken):
 		return &Error{Code: CodeNameTaken, Message: "Another cluster already uses this name.", Field: "name"}
 	}

@@ -143,6 +143,7 @@ func run() error {
 	pool := kafka.NewPool()
 	defer pool.Close()
 	clusters := service.NewClusters(cfg.Clusters, db, kafka.Check, audit)
+	auth.Clusters = clusters
 	conns := service.NewConnections(clusters, pool)
 
 	groups := service.NewGroups(conns)

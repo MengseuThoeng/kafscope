@@ -230,6 +230,9 @@ func (s *Monitor) DeleteRule(ctx context.Context, clusterID, id string) error {
 	if err != nil {
 		return err
 	}
+	if err := editable(ctx, c); err != nil {
+		return err
+	}
 	rules, err := s.store.AlertRules(ctx, clusterID)
 	if err != nil {
 		return err
@@ -255,6 +258,9 @@ func (s *Monitor) audit() *Audit { return s.groups.conns.clusters.audit }
 func (s *Monitor) checkRule(ctx context.Context, r *alert.Rule) (cluster.Cluster, error) {
 	c, err := s.groups.conns.clusters.Get(ctx, r.ClusterID)
 	if err != nil {
+		return c, err
+	}
+	if err := editable(ctx, c); err != nil {
 		return c, err
 	}
 	r.Group = strings.TrimSpace(r.Group)

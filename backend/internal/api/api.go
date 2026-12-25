@@ -61,7 +61,7 @@ func New(opts Options) http.Handler {
 					notificationRoutes(r, opts.Monitor)
 				})
 				r.Route("/clusters", func(r chi.Router) {
-					r.Use(changesNeedEditor)
+					r.Use(clusterAccess)
 					clusterRoutes(r, opts.Clusters)
 					brokerRoutes(r, opts.Brokers)
 					topicRoutes(r, opts.Topics)

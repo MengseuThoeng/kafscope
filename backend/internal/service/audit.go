@@ -34,6 +34,15 @@ func WithActor(ctx context.Context, u account.User) context.Context {
 	return context.WithValue(ctx, actorKey{}, u)
 }
 
+// roleOn returns what whoever acts in ctx may do on a cluster. Kafscope itself,
+// such as the monitor, acts without a user and may do everything.
+func roleOn(ctx context.Context, clusterID string) account.Role {
+	if u, ok := ctx.Value(actorKey{}).(account.User); ok {
+		return u.On(clusterID)
+	}
+	return account.Admin
+}
+
 func actor(ctx context.Context) account.User {
 	u, _ := ctx.Value(actorKey{}).(account.User)
 	return u

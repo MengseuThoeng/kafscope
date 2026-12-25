@@ -2,8 +2,10 @@ package api
 
 import (
 	"context"
+	"maps"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -17,14 +19,18 @@ import (
 const (
 	sessionCookie = "kafscope_session"
 	maxLoginBody  = 8 << 10
-	// recheck is how soon a live view ends after its session did.
-	recheck = 15 * time.Second
 )
+
+// recheck is how soon a live view ends after its session did, or after the
+// roles of its user changed.
+var recheck = 15 * time.Second
 
 type userResponse struct {
 	ID   string       `json:"id"`
 	Name string       `json:"name"`
 	Role account.Role `json:"role"`
+	// Clusters has the roles on single clusters, by ID. Role is for the others.
+	Clusters map[string]account.Role `json:"clusters"`
 }
 
 type sessionResponse struct {
@@ -63,7 +69,11 @@ type eventPageResponse struct {
 	PageSize int             `json:"pageSize"`
 }
 
-func toUser(u account.User) userResponse { return userResponse{u.ID, u.Name, u.Role} }
+func toUser(u account.User) userResponse {
+	out := userResponse{u.ID, u.Name, u.Role, map[string]account.Role{}}
+	maps.Copy(out.Clusters, u.Clusters)
+	return out
+}
 
 func sessionToken(r *http.Request) string {
 	if c, err := r.Cookie(sessionCookie); err == nil {
@@ -110,7 +120,8 @@ func authenticate(auth *service.Auth) func(http.Handler) http.Handler {
 						case <-ctx.Done():
 							return
 						case <-t.C:
-							if _, err := auth.Authenticate(ctx, token); err != nil {
+							// The client then connects again, with its new role.
+							if now, err := auth.Authenticate(ctx, token); err != nil || !now.SameAccess(u) {
 								cancel()
 								return
 							}
@@ -118,19 +129,24 @@ func authenticate(auth *service.Auth) func(http.Handler) http.Handler {
 					}
 				}()
 			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, roleKey{}, u.Role)))
+			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, userKey{}, u)))
 		})
 	}
 }
 
-type roleKey struct{}
+type userKey struct{}
+
+func currentUser(r *http.Request) account.User {
+	u, _ := r.Context().Value(userKey{}).(account.User)
+	return u
+}
 
 // allow refuses users whose role does not include role.
 func allow(role account.Role) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if have, _ := r.Context().Value(roleKey{}).(account.Role); !have.Includes(role) {
-				writeError(w, http.StatusForbidden, "not_allowed", "Your account can't do this. It needs the role "+string(role)+". Ask an admin.")
+			if !currentUser(r).Role.Includes(role) {
+				fail(w, r, service.NeedsRole(role, false))
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -138,17 +154,39 @@ func allow(role account.Role) func(http.Handler) http.Handler {
 	}
 }
 
-// changesNeedEditor covers every route that is not a plain read, so that a new
-// one can't be forgotten.
-func changesNeedEditor(next http.Handler) http.Handler {
-	editor := allow(account.Editor)(next)
+// clusterAccess covers every route below /clusters, so that a new one can't be
+// forgotten: seeing a cluster needs a viewer, and what is not a plain read an
+// editor. The service layer checks the same again for the cluster it uses.
+func clusterAccess(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet || r.Method == http.MethodHead {
-			next.ServeHTTP(w, r)
+		u := currentUser(r)
+		role, id := u.Role, clusterID(r)
+		if id != "" {
+			role = u.On(id)
+			if !role.Includes(account.Viewer) {
+				// The same answer as for one that does not exist.
+				fail(w, r, service.ErrNoCluster)
+				return
+			}
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !role.Includes(account.Editor) {
+			fail(w, r, service.NeedsRole(account.Editor, id != ""))
 			return
 		}
-		editor.ServeHTTP(w, r)
+		next.ServeHTTP(w, r)
 	})
+}
+
+// clusterID reads the ID from the path below /clusters, before chi has found
+// the route. It has to read it as param does.
+func clusterID(r *http.Request) string {
+	id, _, _ := strings.Cut(strings.TrimPrefix(chi.RouteContext(r.Context()).RoutePath, "/"), "/")
+	if r.URL.RawPath != "" {
+		if plain, err := url.PathUnescape(id); err == nil {
+			return plain
+		}
+	}
+	return id
 }
 
 // sessionRoutes work without being signed in.
@@ -230,26 +268,29 @@ func adminRoutes(r chi.Router, s *service.Auth, audit *service.Audit) {
 		}
 		return out, err
 	}))
-	r.Post("/users", handleUpTo(maxLoginBody, http.StatusCreated, func(r *http.Request) (any, error) {
+	r.Post("/users", handle(http.StatusCreated, func(r *http.Request) (any, error) {
 		var req struct {
 			credentials
-			Role account.Role `json:"role"`
+			Role     account.Role            `json:"role"`
+			Clusters map[string]account.Role `json:"clusters"`
 		}
 		if err := readJSON(r, &req); err != nil {
 			return nil, err
 		}
-		u, err := s.CreateUser(r.Context(), req.Username, req.Role, req.Password)
+		u, err := s.CreateUser(r.Context(), req.Username, req.Role, req.Clusters, req.Password)
 		return toUser(u), err
 	}))
-	r.Patch("/users/{id}", handleUpTo(maxLoginBody, http.StatusOK, func(r *http.Request) (any, error) {
+	r.Patch("/users/{id}", handle(http.StatusOK, func(r *http.Request) (any, error) {
 		var req struct {
-			Role     *account.Role `json:"role"`
-			Password *string       `json:"password"`
+			Role *account.Role `json:"role"`
+			// Clusters replaces all roles on single clusters, unless it is left out.
+			Clusters map[string]account.Role `json:"clusters"`
+			Password *string                 `json:"password"`
 		}
 		if err := readJSON(r, &req); err != nil {
 			return nil, err
 		}
-		u, err := s.UpdateUser(r.Context(), chi.URLParam(r, "id"), req.Role, req.Password)
+		u, err := s.UpdateUser(r.Context(), chi.URLParam(r, "id"), req.Role, req.Clusters, req.Password)
 		return toUser(u), err
 	}))
 	r.Delete("/users/{id}", handle(http.StatusNoContent, func(r *http.Request) (any, error) {

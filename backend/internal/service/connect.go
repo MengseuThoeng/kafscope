@@ -201,7 +201,7 @@ func (s *Connect) Check(ctx context.Context, id, connect, name string, settings 
 		return nil, err
 	}
 	// The connector may connect to its database for this.
-	if err := writable(c); err != nil {
+	if err := writable(ctx, c); err != nil {
 		return nil, err
 	}
 	p, err := cl.CheckConnector(ctx, connect, name, settings, exists)

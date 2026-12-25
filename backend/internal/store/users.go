@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -31,13 +32,42 @@ func (s *Store) CreateFirstUser(ctx context.Context, u account.User, passwordHas
 }
 
 func (s *Store) CreateUser(ctx context.Context, u account.User, passwordHash string) error {
-	_, err := s.db.ExecContext(ctx, "INSERT INTO users (id, name, role, password, created_at) VALUES (?, ?, ?, ?, ?)",
-		u.ID, u.Name, u.Role, passwordHash, time.Now().Unix())
-	return nameTaken(err)
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "INSERT INTO users (id, name, role, password, created_at) VALUES (?, ?, ?, ?, ?)",
+			u.ID, u.Name, u.Role, passwordHash, time.Now().Unix())
+		if err != nil {
+			return nameTaken(err)
+		}
+		return setClusterRoles(ctx, tx, u)
+	})
+}
+
+// userColumns are what scanUser reads.
+const userColumns = `users.id, users.name, users.role,
+	(SELECT json_group_object(cluster_id, cluster_roles.role) FROM cluster_roles WHERE cluster_roles.user_id = users.id)`
+
+func scanUser(row interface{ Scan(...any) error }, u *account.User, more ...any) error {
+	var clusters string
+	if err := row.Scan(append([]any{&u.ID, &u.Name, &u.Role, &clusters}, more...)...); err != nil {
+		return err
+	}
+	return json.Unmarshal([]byte(clusters), &u.Clusters)
+}
+
+func setClusterRoles(ctx context.Context, tx *sql.Tx, u account.User) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM cluster_roles WHERE user_id = ?", u.ID); err != nil {
+		return err
+	}
+	for id, role := range u.Clusters {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO cluster_roles (user_id, cluster_id, role) VALUES (?, ?, ?)", u.ID, id, role); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) Users(ctx context.Context) ([]account.User, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, role, (SELECT MAX(used_at) FROM sessions WHERE user_id = users.id)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+userColumns+`, (SELECT MAX(used_at) FROM sessions WHERE user_id = users.id)
 		FROM users ORDER BY name`)
 	if err != nil {
 		return nil, err
@@ -49,7 +79,7 @@ func (s *Store) Users(ctx context.Context) ([]account.User, error) {
 			u    account.User
 			seen sql.NullInt64
 		)
-		if err := rows.Scan(&u.ID, &u.Name, &u.Role, &seen); err != nil {
+		if err := scanUser(rows, &u, &seen); err != nil {
 			return nil, err
 		}
 		if seen.Valid {
@@ -71,42 +101,47 @@ func (s *Store) UserByName(ctx context.Context, name string) (account.User, stri
 }
 
 func (s *Store) user(ctx context.Context, where, arg string) (u account.User, passwordHash string, err error) {
-	err = s.db.QueryRowContext(ctx, "SELECT id, name, role, password FROM users WHERE "+where, arg).
-		Scan(&u.ID, &u.Name, &u.Role, &passwordHash)
+	err = scanUser(s.db.QueryRowContext(ctx, "SELECT "+userColumns+", password FROM users WHERE "+where, arg), &u, &passwordHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrUserNotFound
 	}
 	return u, passwordHash, err
 }
 
-// SetRole keeps at least one admin.
-func (s *Store) SetRole(ctx context.Context, id string, role account.Role) error {
-	return s.keepAdmin(ctx, "UPDATE users SET role = ? WHERE id = ?", role, id)
+// SetAccess saves the role of u and those on single clusters. It keeps at least
+// one admin.
+func (s *Store) SetAccess(ctx context.Context, u account.User) error {
+	return s.keepAdmin(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, "UPDATE users SET role = ? WHERE id = ?", u.Role, u.ID)
+		if err := changedOne(res, err, ErrUserNotFound); err != nil {
+			return err
+		}
+		return setClusterRoles(ctx, tx, u)
+	})
 }
 
 // DeleteUser also ends the sessions of the user. It keeps at least one admin.
 func (s *Store) DeleteUser(ctx context.Context, id string) error {
-	return s.keepAdmin(ctx, "DELETE FROM users WHERE id = ?", id)
+	return s.keepAdmin(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, "DELETE FROM users WHERE id = ?", id)
+		return changedOne(res, err, ErrUserNotFound)
+	})
 }
 
-func (s *Store) keepAdmin(ctx context.Context, query string, args ...any) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	res, err := tx.ExecContext(ctx, query, args...)
-	if err := changedOne(res, err, ErrUserNotFound); err != nil {
-		return err
-	}
-	var admins int
-	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM users WHERE role = ?", account.Admin).Scan(&admins); err != nil {
-		return err
-	}
-	if admins == 0 {
-		return ErrLastAdmin
-	}
-	return tx.Commit()
+func (s *Store) keepAdmin(ctx context.Context, change func(*sql.Tx) error) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if err := change(tx); err != nil {
+			return err
+		}
+		var admins int
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM users WHERE role = ?", account.Admin).Scan(&admins); err != nil {
+			return err
+		}
+		if admins == 0 {
+			return ErrLastAdmin
+		}
+		return nil
+	})
 }
 
 // SetPassword ends all sessions of the user except keep, which may be nil.
@@ -141,9 +176,8 @@ func (s *Store) Session(ctx context.Context, token []byte, now, created, used ti
 		u    account.User
 		seen int64
 	)
-	err := s.db.QueryRowContext(ctx, `SELECT users.id, name, role, used_at FROM sessions JOIN users ON users.id = user_id
-		WHERE token = ? AND sessions.created_at > ? AND used_at > ?`, token, created.Unix(), used.Unix()).
-		Scan(&u.ID, &u.Name, &u.Role, &seen)
+	err := scanUser(s.db.QueryRowContext(ctx, `SELECT `+userColumns+`, used_at FROM sessions JOIN users ON users.id = sessions.user_id
+		WHERE token = ? AND sessions.created_at > ? AND used_at > ?`, token, created.Unix(), used.Unix()), &u, &seen)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, ErrNoSession
 	}

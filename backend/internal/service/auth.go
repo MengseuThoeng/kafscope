@@ -1,13 +1,16 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -33,7 +36,7 @@ type userStore interface {
 	Users(context.Context) ([]account.User, error)
 	User(ctx context.Context, id string) (account.User, error)
 	UserByName(ctx context.Context, name string) (account.User, string, error)
-	SetRole(ctx context.Context, id string, role account.Role) error
+	SetAccess(ctx context.Context, u account.User) error
 	SetPassword(ctx context.Context, id, passwordHash string, keep []byte) error
 	DeleteUser(ctx context.Context, id string) error
 	CreateSession(ctx context.Context, token []byte, userID, passwordHash string, now time.Time) error
@@ -47,7 +50,9 @@ type userStore interface {
 type Auth struct {
 	store userStore
 	audit *Audit
-	tries throttle
+	// Clusters finds those that a role is for. It may be nil in tests.
+	Clusters *Clusters
+	tries    throttle
 	// noUser is checked for names that don't exist, so that the time an answer
 	// takes does not tell them apart.
 	noUser string
@@ -229,14 +234,16 @@ func (s *Auth) ResetPassword(ctx context.Context, name string) (string, error) {
 
 func (s *Auth) Users(ctx context.Context) ([]account.User, error) { return s.store.Users(ctx) }
 
-func (s *Auth) CreateUser(ctx context.Context, name string, role account.Role, password string) (account.User, error) {
-	u := account.User{ID: newID(), Name: strings.TrimSpace(name), Role: role}
+// CreateUser adds a user. clusters has their roles on single clusters, by ID.
+func (s *Auth) CreateUser(ctx context.Context, name string, role account.Role, clusters map[string]account.Role, password string) (account.User, error) {
+	u := account.User{ID: newID(), Name: strings.TrimSpace(name)}
 	// The first one has to be an admin with a session, or nobody could sign in.
 	if required, err := s.Required(ctx); err != nil || !required {
 		return u, cmpErr(err, &Error{Code: CodeInvalid, Message: "Set up login with an admin account first."})
 	}
-	if !role.Valid() {
-		return u, errRole
+	names, err := s.setAccess(ctx, &u, &role, clusters)
+	if err != nil {
+		return u, err
 	}
 	hash, err := checkNew(ctx, u.Name, password)
 	if err != nil {
@@ -245,34 +252,103 @@ func (s *Auth) CreateUser(ctx context.Context, name string, role account.Role, p
 	if err := s.store.CreateUser(ctx, u, hash); err != nil {
 		return u, userError(err)
 	}
-	s.audit.record(ctx, account.Event{Action: "user.create", Target: u.Name, Details: "Role " + string(role)}, nil)
+	s.audit.record(ctx, account.Event{Action: "user.create", Target: u.Name, Details: describeAccess(account.User{}, u, names)}, nil)
 	return u, nil
 }
 
-var errRole = &Error{Code: CodeInvalid, Field: "role", Message: "Choose viewer, editor or admin."}
+const maxClusterRoles = 1000
+
+// setAccess changes the roles of u to those that are not nil, and returns the
+// names of the clusters.
+func (s *Auth) setAccess(ctx context.Context, u *account.User, role *account.Role, clusters map[string]account.Role) (map[string]string, error) {
+	names := map[string]string{}
+	if s.Clusters != nil {
+		list, err := s.Clusters.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range list {
+			names[c.ID] = c.Name
+		}
+	}
+	if role != nil {
+		if !role.Valid() {
+			return nil, &Error{Code: CodeInvalid, Field: "role", Message: "Choose viewer, editor, admin or none."}
+		}
+		u.Role = *role
+	}
+	if clusters != nil {
+		if len(clusters) > maxClusterRoles {
+			return nil, &Error{Code: CodeInvalid, Field: "clusters", Message: fmt.Sprintf("Set a role for at most %d clusters.", maxClusterRoles)}
+		}
+		for id, r := range clusters {
+			if !r.Valid() || r == account.Admin {
+				return nil, &Error{Code: CodeInvalid, Field: "clusters", Message: "Choose viewer, editor or none for a cluster. Admins always manage all of them."}
+			}
+			// One that is gone for now, such as from the environment, keeps its role.
+			if _, before := u.Clusters[id]; !before && s.Clusters != nil && names[id] == "" {
+				return nil, &Error{Code: CodeInvalid, Field: "clusters", Message: "One of the clusters does not exist anymore. Reload the page and try again."}
+			}
+		}
+		u.Clusters = maps.Clone(clusters)
+	}
+	if u.Role == account.Admin {
+		u.Clusters = nil
+	}
+	return names, nil
+}
+
+// describeAccess says for the audit log what changed.
+func describeAccess(before, after account.User, names map[string]string) string {
+	var out []string
+	if before.Role == "" {
+		out = append(out, "Role "+string(after.Role))
+	} else if before.Role != after.Role {
+		out = append(out, fmt.Sprintf("From %s to %s", before.Role, after.Role))
+	}
+	ids := map[string]bool{}
+	for id := range before.Clusters {
+		ids[id] = true
+	}
+	for id := range after.Clusters {
+		ids[id] = true
+	}
+	var clusters []string
+	for id := range ids {
+		if before.Clusters[id] == after.Clusters[id] {
+			continue
+		}
+		role := string(after.Clusters[id])
+		if role == "" {
+			role = "same as the others"
+		}
+		clusters = append(clusters, cmp.Or(names[id], id)+": "+role)
+	}
+	slices.Sort(clusters)
+	return strings.Join(append(out, clusters...), "; ")
+}
 
 // UpdateUser changes what is not nil. A new password ends all their sessions.
-func (s *Auth) UpdateUser(ctx context.Context, id string, role *account.Role, password *string) (account.User, error) {
-	u, err := s.store.User(ctx, id)
+func (s *Auth) UpdateUser(ctx context.Context, id string, role *account.Role, clusters map[string]account.Role, password *string) (account.User, error) {
+	before, err := s.store.User(ctx, id)
 	if err != nil {
-		return u, userError(err)
+		return before, userError(err)
 	}
-	if role != nil && !role.Valid() {
-		return u, errRole
+	u := before
+	names, err := s.setAccess(ctx, &u, role, clusters)
+	if err != nil {
+		return before, err
 	}
 	if password != nil {
 		if err := s.setPassword(ctx, u, *password, nil); err != nil {
-			return u, err
+			return before, err
 		}
 	}
-	if role != nil && *role != u.Role {
-		if err := s.store.SetRole(ctx, id, *role); err != nil {
-			return u, userError(err)
+	if !u.SameAccess(before) {
+		if err := s.store.SetAccess(ctx, u); err != nil {
+			return before, userError(err)
 		}
-		s.audit.record(ctx, account.Event{
-			Action: "user.role", Target: u.Name, Details: fmt.Sprintf("From %s to %s", u.Role, *role),
-		}, nil)
-		u.Role = *role
+		s.audit.record(ctx, account.Event{Action: "user.role", Target: u.Name, Details: describeAccess(before, u, names)}, nil)
 	}
 	return u, nil
 }

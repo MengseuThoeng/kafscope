@@ -79,7 +79,7 @@ func (s *Connections) write(ctx context.Context, id string, e *account.Event, f 
 		return err
 	}
 	e.ClusterID, e.ClusterName = c.ID, c.Name
-	if err := writable(c); err != nil {
+	if err := writable(ctx, c); err != nil {
 		s.clusters.audit.record(ctx, *e, err)
 		return err
 	}
@@ -93,9 +93,29 @@ func (s *Connections) write(ctx context.Context, id string, e *account.Event, f 
 	return err
 }
 
-func writable(c cluster.Cluster) error {
+func writable(ctx context.Context, c cluster.Cluster) error {
+	if err := editable(ctx, c); err != nil {
+		return err
+	}
 	if c.ReadOnly {
 		return &Error{Code: CodeReadOnly, Message: c.Name + " is read-only in Kafscope, so nothing was changed."}
 	}
 	return nil
+}
+
+// editable refuses users who may only look at the cluster.
+func editable(ctx context.Context, c cluster.Cluster) error {
+	if !roleOn(ctx, c.ID).Includes(account.Editor) {
+		return NeedsRole(account.Editor, true)
+	}
+	return nil
+}
+
+// NeedsRole is the answer to users without the role, on this cluster or at all.
+func NeedsRole(role account.Role, onCluster bool) *Error {
+	where := ""
+	if onCluster {
+		where = " on this cluster"
+	}
+	return &Error{Code: CodeNotAllowed, Message: "Your account can't do this. It needs the role " + string(role) + where + ". Ask an admin."}
 }

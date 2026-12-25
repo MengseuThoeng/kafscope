@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -69,6 +71,7 @@ func newLoginAPI(t *testing.T) (http.Handler, *service.Auth) {
 	audit := service.NewAudit(st, time.Hour)
 	auth := newAuth(t, st)
 	clusters := service.NewClusters(nil, st, func(context.Context, cluster.Cluster) (kafka.Status, error) { return kafka.Status{}, nil }, audit)
+	auth.Clusters = clusters
 	pool := kafka.NewPool()
 	t.Cleanup(pool.Close)
 	conns := service.NewConnections(clusters, pool)
@@ -102,8 +105,8 @@ func cookieOf(t *testing.T, rec *httptest.ResponseRecorder) string {
 func TestEveryRouteNeedsItsRole(t *testing.T) {
 	h, auth := newLoginAPI(t)
 	cookies := map[account.Role]string{account.Admin: cookieOf(t, send(h, "POST", "/setup", `{"username":"ann","password":"`+password+`"}`, ""))}
-	for _, role := range []account.Role{account.Viewer, account.Editor} {
-		if _, err := auth.CreateUser(t.Context(), string(role), role, password); err != nil {
+	for _, role := range []account.Role{account.NoAccess, account.Viewer, account.Editor} {
+		if _, err := auth.CreateUser(t.Context(), string(role), role, nil, password); err != nil {
 			t.Fatal(err)
 		}
 		cookies[role] = cookieOf(t, send(h, "POST", "/session", `{"username":"`+string(role)+`","password":"`+password+`"}`, ""))
@@ -133,6 +136,15 @@ func TestEveryRouteNeedsItsRole(t *testing.T) {
 		for role, cookie := range cookies {
 			rec := send(h, method, url, "{}", cookie)
 			refused := rec.Code == 403 && strings.Contains(rec.Body.String(), "not_allowed")
+			if role == account.NoAccess && strings.HasPrefix(path, "/clusters/{id}") {
+				if rec.Code != 404 || errorCode(t, rec) != "cluster_not_found" {
+					t.Errorf("%s %s without access: got %d %s", method, path, rec.Code, rec.Body)
+				}
+				continue
+			}
+			if role == account.NoAccess && (path == "/clusters" && method == "GET" || path == "/session/password" || path == "/clusters/test") {
+				continue // the list is empty, the own password is fine, and "test" looks like a cluster
+			}
 			if refused == role.Includes(min) {
 				t.Errorf("%s %s as %s: got %d %s", method, path, role, rec.Code, rec.Body)
 			}
@@ -141,6 +153,149 @@ func TestEveryRouteNeedsItsRole(t *testing.T) {
 	})
 	if err != nil || seen != len(minimum) {
 		t.Errorf("checked %d of %d routes, %v", seen, len(minimum), err)
+	}
+}
+
+func TestRolesOnClusters(t *testing.T) {
+	h, _ := newLoginAPI(t)
+	ann := cookieOf(t, send(h, "POST", "/setup", `{"username":"ann","password":"`+password+`"}`, ""))
+	id := map[string]string{}
+	for _, name := range []string{"prod", "staging", "secret", "other"} {
+		rec := send(h, "POST", "/clusters", `{"name":"`+name+`","bootstrapServers":["127.0.0.1:1"]}`, ann)
+		var c struct{ ID string }
+		if err := json.Unmarshal(rec.Body.Bytes(), &c); err != nil || c.ID == "" {
+			t.Fatalf("got %d %s", rec.Code, rec.Body)
+		}
+		id[name] = c.ID
+	}
+	roles := func(role, prod, staging, secret string) string {
+		return `"role":"` + role + `","clusters":{"` + id["prod"] + `":"` + prod + `","` + id["staging"] + `":"` + staging + `","` + id["secret"] + `":"` + secret + `"}`
+	}
+	rec := send(h, "POST", "/users", `{"username":"bob","password":"`+password+`",`+roles("viewer", "viewer", "editor", "none")+`}`, ann)
+	var bob struct {
+		ID       string
+		Clusters map[string]account.Role
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &bob); err != nil || rec.Code != 201 || bob.Clusters[id["staging"]] != account.Editor {
+		t.Fatalf("got %d %s", rec.Code, rec.Body)
+	}
+	cookie := cookieOf(t, send(h, "POST", "/session", `{"username":"bob","password":"`+password+`"}`, ""))
+
+	// can returns "hidden", "view" or "edit".
+	can := func(cluster string) string {
+		t.Helper()
+		// Nothing listens there, so what is allowed fails later.
+		read := send(h, "GET", "/clusters/"+cluster+"/alerts", "", cookie)
+		write := send(h, "POST", "/clusters/"+cluster+"/alerts", `{"group":"a","lag":1,"minutes":1}`, cookie)
+		switch {
+		case read.Code == 404 && write.Code == 404:
+			return "hidden"
+		case read.Code == 200 && write.Code == 403:
+			return "view"
+		case read.Code == 200 && write.Code == 201:
+			return "edit"
+		}
+		return fmt.Sprintf("read %d %s, write %d %s", read.Code, read.Body, write.Code, write.Body)
+	}
+	check := func(when string, want map[string]string) {
+		t.Helper()
+		list := send(h, "GET", "/clusters", "", cookie).Body.String()
+		for name, access := range want {
+			if got := can(id[name]); got != access {
+				t.Errorf("%s: %s is %s, want %s", when, name, got, access)
+			}
+			// Another spelling of the ID is not a way around it. Some routes don't
+			// find the cluster then, which is fine.
+			escaped := "/clusters/" + fmt.Sprintf("%%%02X", id[name][0]) + id[name][1:] + "/alerts"
+			if rec := send(h, "GET", escaped, "", cookie); rec.Code == 200 && access == "hidden" {
+				t.Errorf("%s: %s can be read with an escaped ID", when, name)
+			}
+			if rec := send(h, "POST", escaped, `{"group":"a","lag":1,"minutes":1}`, cookie); rec.Code < 400 && access != "edit" {
+				t.Errorf("%s: %s can be changed with an escaped ID", when, name)
+			}
+			if listed := strings.Contains(list, id[name]); listed != (access != "hidden") {
+				t.Errorf("%s: %s in the list: %v", when, name, listed)
+			}
+		}
+	}
+	check("at first", map[string]string{"prod": "view", "staging": "edit", "secret": "hidden", "other": "view"})
+	missing, hidden := send(h, "GET", "/clusters/nope", "", cookie), send(h, "GET", "/clusters/"+id["secret"], "", cookie)
+	if missing.Code != hidden.Code || missing.Body.String() != hidden.Body.String() {
+		t.Errorf("a hidden cluster can be told from a missing one: %s, %s", hidden.Body, missing.Body)
+	}
+	if rec := send(h, "PUT", "/clusters/"+id["staging"], "{}", cookie); rec.Code != 403 {
+		t.Errorf("an editor of a cluster changed its connection: %d", rec.Code)
+	}
+	if rec := send(h, "GET", "/session", "", cookie); !strings.Contains(rec.Body.String(), `"`+id["secret"]+`":"none"`) {
+		t.Errorf("got %s", rec.Body)
+	}
+
+	patch := func(body string, status int) {
+		t.Helper()
+		if rec := send(h, "PATCH", "/users/"+bob.ID, body, ann); rec.Code != status {
+			t.Errorf("%s: got %d %s", body, rec.Code, rec.Body)
+		}
+	}
+	patch("{"+roles("none", "editor", "viewer", "none")+"}", 200)
+	check("changed", map[string]string{"prod": "edit", "staging": "view", "secret": "hidden", "other": "hidden"})
+	if rec := send(h, "GET", "/audit?search=user.role", "", ann); !strings.Contains(rec.Body.String(), "From viewer to none; prod: editor; staging: viewer") {
+		t.Errorf("got %s", rec.Body)
+	}
+	// The role alone leaves the others as they are.
+	patch(`{"role":"editor"}`, 200)
+	check("role only", map[string]string{"prod": "edit", "staging": "view", "secret": "hidden", "other": "edit"})
+	patch(`{"clusters":{"`+id["prod"]+`":"admin"}}`, 400)
+	patch(`{"clusters":{"`+id["prod"]+`":"boss"}}`, 400)
+	patch(`{"clusters":{"nope":"viewer"}}`, 400)
+	check("refused changes", map[string]string{"prod": "edit", "staging": "view", "secret": "hidden"})
+
+	// Removing a cluster forgets its roles, and an admin has none.
+	if rec := send(h, "DELETE", "/clusters/"+id["staging"], "", ann); rec.Code != 204 {
+		t.Errorf("got %d", rec.Code)
+	}
+	if rec := send(h, "GET", "/users", "", ann); strings.Contains(rec.Body.String(), id["staging"]) {
+		t.Errorf("got %s", rec.Body)
+	}
+	patch(`{"role":"admin"}`, 200)
+	check("admin", map[string]string{"prod": "edit", "secret": "edit", "other": "edit"})
+	patch(`{"role":"none"}`, 200)
+	check("nothing", map[string]string{"prod": "hidden", "secret": "hidden", "other": "hidden"})
+}
+
+func TestLiveViewsEndWhenTheRoleChanges(t *testing.T) {
+	defer func(d time.Duration) { recheck = d }(recheck)
+	recheck = 10 * time.Millisecond
+	h, auth := newLoginAPI(t)
+	send(h, "POST", "/setup", `{"username":"ann","password":"`+password+`"}`, "")
+	bob, err := auth.CreateUser(t.Context(), "bob", account.Viewer, nil, password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookie := cookieOf(t, send(h, "POST", "/session", `{"username":"bob","password":"`+password+`"}`, ""))
+	ended := make(chan struct{})
+	started := make(chan struct{})
+	live := authenticate(auth)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-r.Context().Done()
+		close(ended)
+	}))
+	req := newRequest("GET", "/api/v1/clusters/a/topics/b/messages/live", nil)
+	req.Header.Set("Cookie", cookie)
+	go live.ServeHTTP(httptest.NewRecorder(), req)
+	<-started
+	select {
+	case <-ended:
+		t.Fatal("it ended although nothing changed")
+	case <-time.After(100 * time.Millisecond):
+	}
+	none := account.NoAccess
+	if _, err := auth.UpdateUser(t.Context(), bob.ID, &none, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Error("it is still open")
 	}
 }
 
@@ -163,7 +318,7 @@ func TestSessionEndpoints(t *testing.T) {
 	want(send(h, "POST", "/session", `{"username":"ann","password":"nope"}`, ""), 403, "wrong_login")
 
 	want(send(h, "POST", "/users", `{"username":"bob","role":"viewer","password":"`+password+`"}`, ann), 201, `"role":"viewer"`)
-	want(send(h, "GET", "/users", "", ann), 200, `"name":"bob","role":"viewer","lastSeen":null`)
+	want(send(h, "GET", "/users", "", ann), 200, `"name":"bob","role":"viewer","clusters":{},"lastSeen":null`)
 	want(send(h, "GET", "/audit?search=user.create", "", ann), 200, `"user":"ann","action":"user.create","cluster":"","target":"bob","details":"Role viewer","error":""}],"total":1`)
 	want(send(h, "PUT", "/session/password", `{"current":"x","password":"`+password+`"}`, ann), 400, `"field":"current"`)
 

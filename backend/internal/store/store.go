@@ -103,6 +103,13 @@ var migrations = []string{
 		name  TEXT PRIMARY KEY,
 		value BLOB NOT NULL
 	) STRICT`,
+	// Clusters from the environment are not in the table clusters.
+	`CREATE TABLE cluster_roles (
+		user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+		cluster_id TEXT NOT NULL,
+		role       TEXT NOT NULL,
+		PRIMARY KEY (user_id, cluster_id)
+	) STRICT, WITHOUT ROWID`,
 }
 
 type Store struct {
@@ -319,8 +326,13 @@ func (s *Store) Update(ctx context.Context, c cluster.Cluster) error {
 }
 
 func (s *Store) Delete(ctx context.Context, id string) error {
-	res, err := s.db.ExecContext(ctx, "DELETE FROM clusters WHERE id = ?", id)
-	return oneRow(res, err)
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM cluster_roles WHERE cluster_id = ?", id); err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, "DELETE FROM clusters WHERE id = ?", id)
+		return oneRow(res, err)
+	})
 }
 
 func oneRow(res sql.Result, err error) error {

@@ -10,6 +10,7 @@ const (
 	CodeManaged           Code = "cluster_managed"
 	CodeUnreachable       Code = "cluster_unreachable"
 	CodeReadOnly          Code = "read_only"
+	CodeNotAllowed        Code = "not_allowed"
 	CodeTopicNotFound     Code = "topic_not_found"
 	CodeTopicExists       Code = "topic_exists"
 	CodeGroupNotFound     Code = "group_not_found"

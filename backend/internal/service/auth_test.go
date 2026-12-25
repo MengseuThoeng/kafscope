@@ -38,7 +38,7 @@ func TestLoginIsOffUntilSetUp(t *testing.T) {
 	if u, err := s.Authenticate(ctx, ""); err != nil || u.Role != account.Admin || u.Name != "" {
 		t.Fatalf("got %+v, %v", u, err)
 	}
-	_, err := s.CreateUser(ctx, "eve", account.Viewer, goodPassword)
+	_, err := s.CreateUser(ctx, "eve", account.Viewer, nil, goodPassword)
 	wantCode(t, err, CodeInvalid, "")
 
 	for field, in := range map[string][2]string{
@@ -157,21 +157,21 @@ func TestUsers(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := WithActor(t.Context(), ann)
-	bob, err := s.CreateUser(ctx, "bob", account.Viewer, goodPassword)
+	bob, err := s.CreateUser(ctx, "bob", account.Viewer, nil, goodPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.CreateUser(ctx, "BOB", account.Viewer, goodPassword)
+	_, err = s.CreateUser(ctx, "BOB", account.Viewer, nil, goodPassword)
 	wantCode(t, err, CodeNameTaken, "username")
-	_, err = s.CreateUser(ctx, "carl", "root", goodPassword)
+	_, err = s.CreateUser(ctx, "carl", "root", nil, goodPassword)
 	wantCode(t, err, CodeInvalid, "role")
 
 	viewer, editor, admin := account.Viewer, account.Editor, account.Admin
-	_, err = s.UpdateUser(ctx, ann.ID, &viewer, nil)
+	_, err = s.UpdateUser(ctx, ann.ID, &viewer, nil, nil)
 	wantCode(t, err, CodeLastAdmin, "")
 	wantCode(t, s.DeleteUser(ctx, ann.ID), CodeInvalid, "")
 	wantCode(t, s.DeleteUser(WithActor(ctx, bob), ann.ID), CodeLastAdmin, "")
-	_, err = s.UpdateUser(ctx, "nope", &viewer, nil)
+	_, err = s.UpdateUser(ctx, "nope", &viewer, nil, nil)
 	wantCode(t, err, CodeUserNotFound, "")
 
 	// A new role counts at once, a new password ends the sessions.
@@ -179,14 +179,14 @@ func TestUsers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.UpdateUser(ctx, bob.ID, &editor, nil); err != nil {
+	if _, err := s.UpdateUser(ctx, bob.ID, &editor, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if u, err := s.Authenticate(ctx, token); err != nil || u.Role != account.Editor {
 		t.Errorf("got %+v, %v", u, err)
 	}
 	next := "a brand new password"
-	if _, err := s.UpdateUser(ctx, bob.ID, nil, &next); err != nil {
+	if _, err := s.UpdateUser(ctx, bob.ID, nil, nil, &next); err != nil {
 		t.Fatal(err)
 	}
 	_, err = s.Authenticate(ctx, token)
@@ -199,7 +199,7 @@ func TestUsers(t *testing.T) {
 	if token, _, err = s.SignIn(ctx, "bob", made, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.UpdateUser(ctx, bob.ID, &admin, nil); err != nil {
+	if _, err := s.UpdateUser(ctx, bob.ID, &admin, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.DeleteUser(ctx, bob.ID); err != nil {
@@ -237,7 +237,7 @@ func TestAuditRecordsChanges(t *testing.T) {
 	_, audit, st := setupAuth(t)
 	clusters, conns, _ := setupKafka(t, kfake.SeedTopics(1, "orders"))
 	clusters.audit = audit
-	ctx := WithActor(t.Context(), account.User{Name: "ann"})
+	ctx := WithActor(t.Context(), account.User{Name: "ann", Role: account.Admin})
 	topics, messages := NewTopics(conns), NewMessages(conns)
 
 	check := func(name string, err error) {
