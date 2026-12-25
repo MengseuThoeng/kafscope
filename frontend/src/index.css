@@ -23,6 +23,7 @@
   --border: #d3dce1;
   --input: #bdc9d0;
   --ring: #8a6500;
+  --chart: #2b69c4;
   --label-red: #cb3229;
   --label-orange: #c65d0e;
   --label-green: #23875a;
@@ -48,6 +49,7 @@
   --border: #26313a;
   --input: #36444f;
   --ring: #f0c24b;
+  --chart: #5a9bee;
   --label-red: #f2584f;
   --label-orange: #ef8a3a;
   --label-green: #4dbd85;
@@ -75,6 +77,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-chart: var(--chart);
   --color-label-red: var(--label-red);
   --color-label-orange: var(--label-orange);
   --color-label-green: var(--label-green);

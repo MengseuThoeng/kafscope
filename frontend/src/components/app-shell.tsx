@@ -1,6 +1,7 @@
 import { MoonStar, Search, Sun } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
+import { FiringCount } from '@/features/alerts/firing-count'
 import { AccountMenu } from '@/features/auth/account-menu'
 import { ClusterStrip } from '@/features/clusters/cluster-label'
 import { ClusterSwitcher } from '@/features/clusters/cluster-switcher'
@@ -83,6 +84,7 @@ export function AppShell() {
             >
               <Icon className="size-4 max-sm:hidden" />
               {label}
+              {page === 'alerts' && cluster && <FiringCount clusterId={cluster.id} />}
             </NavLink>
           ))}
         </nav>

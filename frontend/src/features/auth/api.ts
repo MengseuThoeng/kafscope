@@ -6,8 +6,8 @@ export type Role = 'viewer' | 'editor' | 'admin'
 
 export const roles: Record<Role, { label: string; hint: string }> = {
   viewer: { label: 'Viewer', hint: 'Sees everything in the clusters, including messages, and can export them.' },
-  editor: { label: 'Editor', hint: 'Also sends messages, and changes topics, consumer groups and connectors.' },
-  admin: { label: 'Admin', hint: 'Also manages cluster connections and users, and reads the audit log.' },
+  editor: { label: 'Editor', hint: 'Also sends messages, and changes topics, consumer groups, connectors and alerts.' },
+  admin: { label: 'Admin', hint: 'Also manages cluster connections, users and notifications, and reads the audit log.' },
 }
 
 export interface User {

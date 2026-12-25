@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils'
 import { groupQuery, useDeleteGroup, type GroupDetails, type GroupOffset, type Member } from './api'
 import { GroupState, canChange } from './group-state'
 import { Lag } from './lag'
+import { LagHistory } from './lag-history'
 import { ResetDialog } from './reset-dialog'
 
 export function GroupPage() {
@@ -113,7 +114,14 @@ function GroupView({ cluster, name }: { cluster: Cluster; name: string }) {
         <Tab to="?" label="Lag" active={!membersTab} />
         <Tab to="?tab=members" label={`Members (${formatNumber(g.members)})`} active={membersTab} />
       </Tabs>
-      {membersTab ? <Members members={g.memberList} /> : <Offsets cluster={cluster} group={g} />}
+      {membersTab ? (
+        <Members members={g.memberList} />
+      ) : (
+        <>
+          <LagHistory clusterId={cluster.id} group={name} />
+          <Offsets cluster={cluster} group={g} />
+        </>
+      )}
 
       {dialog === 'reset' && (
         <ResetDialog

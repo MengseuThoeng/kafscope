@@ -193,6 +193,11 @@ export function startServer(clusters: Cluster[], replies: Record<string, Reply> 
       if (route.endsWith('/brokers')) return Response.json([broker({ controller: true })])
       if (route.includes('/topics?')) return Response.json(topicPage([topic()]))
       if (route.includes('/groups?')) return Response.json(groupPage([group()]))
+      if (route.startsWith('GET') && route.endsWith('/alerts')) {
+        return Response.json({ off: false, problem: '', rules: [], firing: [], past: [] })
+      }
+      if (route === 'GET /notifications') return Response.json({ host: '', format: '', problem: '' })
+      if (route.includes('/lag?')) return Response.json({ days: 7, from: 0, to: 3_600_000, step: 60_000, points: [], topics: [] })
       if (/^GET .*\/groups\/[^/]+$/.test(route)) return Response.json(groupDetails())
       if (/^GET .*\/topics\/[^/]+$/.test(route)) return Response.json(topicDetails())
       if (route.endsWith('/configs')) return Response.json(configs)
