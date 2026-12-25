@@ -125,5 +125,6 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] 17 Create, edit and delete connectors, with a Debezium sample
 - [x] Release 0.7
 - [x] 18 Roles per cluster
+- [x] Release 0.8
 
 Later, keep the design open for: ACLs (next), share groups, single sign-on.

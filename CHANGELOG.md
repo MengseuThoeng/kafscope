@@ -2,7 +2,7 @@
 
 Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
 
-## Unreleased
+## 0.8.0 - 2026-12-26
 
 - **Roles per cluster**: a user can be an editor on one cluster, a viewer on another, and not see a third at all. Set it on the Users page. Existing users keep their role on all clusters.
 - The database gets a new table on the first start. Version 0.7 can't be used with it anymore, so copy the data folder first if you may want to go back.
