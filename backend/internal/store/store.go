@@ -1,5 +1,6 @@
-// Package store keeps saved clusters in SQLite. Passwords and private keys are
-// encrypted before they are written.
+// Package store keeps saved clusters, users and the audit log in SQLite. Cluster
+// passwords and private keys are encrypted before they are written, and users'
+// passwords and session tokens are only kept as hashes.
 package store
 
 import (
@@ -34,6 +35,32 @@ var migrations = []string{
 		created_at INTEGER NOT NULL,
 		updated_at INTEGER NOT NULL
 	) STRICT`,
+	`CREATE TABLE users (
+		id         TEXT PRIMARY KEY,
+		name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+		role       TEXT NOT NULL,
+		password   TEXT NOT NULL,
+		created_at INTEGER NOT NULL
+	) STRICT;
+	CREATE TABLE sessions (
+		token      BLOB PRIMARY KEY,
+		user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+		created_at INTEGER NOT NULL,
+		used_at    INTEGER NOT NULL
+	) STRICT;
+	CREATE INDEX sessions_user ON sessions (user_id);
+	CREATE TABLE audit (
+		id           INTEGER PRIMARY KEY AUTOINCREMENT,
+		at           INTEGER NOT NULL,
+		user         TEXT NOT NULL,
+		action       TEXT NOT NULL,
+		cluster_id   TEXT NOT NULL,
+		cluster_name TEXT NOT NULL,
+		target       TEXT NOT NULL,
+		details      TEXT NOT NULL,
+		error        TEXT NOT NULL
+	) STRICT;
+	CREATE INDEX audit_at ON audit (at)`,
 }
 
 type Store struct {
@@ -87,7 +114,7 @@ func Open(ctx context.Context, dir, secret string) (*Store, error) {
 	}
 
 	dsn := "file:" + (&url.URL{Path: filepath.ToSlash(filepath.Join(dir, "kafscope.db"))}).EscapedPath() +
-		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_txlock=immediate"
+		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_txlock=immediate"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
