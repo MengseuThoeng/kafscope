@@ -6,13 +6,20 @@ Please don't open a public issue for a security problem. Report it privately thr
 
 ## What Kafscope protects, and what it doesn't
 
-Kafscope has **no login yet**. Anyone who can reach it can read and change every cluster it knows, except read-only ones. So:
+**Login is off until you set it up.** Until then, anyone who can reach Kafscope can read and change every cluster it knows, except read-only ones, and can also be the one who sets up login. So:
 
 - It listens on `127.0.0.1` by default, and the examples publish it there only.
-- To share it, put it behind a proxy that asks for a login, and add the host name to `KAFSCOPE_ALLOWED_HOSTS`.
+- Turn on login before you share it, and put it behind a proxy with HTTPS. Kafscope itself only speaks HTTP.
 - Mark clusters read-only where nobody should change anything. The server enforces this, not only the UI.
 
-Inside those limits:
+With login on:
+
+- **The server checks the role on every request.** Roles count for all clusters, so every viewer can read every message.
+- **Passwords are stored as Argon2id hashes.** Guessing gets slower after 5 wrong ones for the same user and address. Behind a proxy all requests have the proxy's address, so there someone could slow down the sign-in of others.
+- **Sessions end** after 7 days without use, after 30 days, and when the password changes or the user is removed. Only a hash of the session is stored, and scripts on the page can't read the cookie.
+- **The audit log** can't be changed in Kafscope, but whoever has the data folder can. Collect the server's log output elsewhere if you need proof.
+
+Always:
 
 - **Other websites can't use it through your browser.**
   - The API refuses requests sent from other websites.

@@ -5,7 +5,7 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile
-    # There is no login yet, so only this computer can open the UI.
+    # Login is off until you set it up, so only this computer can open the UI.
     ports: ["127.0.0.1:8080:8080"]
     environment:
       KAFSCOPE_CLUSTERS_0_NAME: Local

@@ -16,7 +16,7 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 
 ## Architecture
 
-`api` (HTTP, validation, error mapping, SSE) → `service` (rules, limits, short metadata cache) → `kafka` (franz-go). `store` holds saved clusters in SQLite.
+`api` (HTTP, validation, error mapping, SSE) → `service` (rules, limits, short metadata cache) → `kafka` (franz-go). `store` holds saved clusters, users, sessions and the audit log in SQLite. Its migrations are only ever added to.
 
 - `cluster` is the shared connection model. Clusters come from `KAFSCOPE_CLUSTERS_<n>_*` (managed, not editable) or SQLite.
 - `kafka.Check` tests a connection step by step and explains failures. Put new connection errors in `internal/kafka/errors.go`.
@@ -43,6 +43,9 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - Dead letters: `internal/kafka/failure.go` knows the failure headers of each framework, and sets `Message.Failure`. `ReadAt` reads the selected messages by position (at most 1,000 and 50 MB), so their bytes never pass through the browser. `planResend` in `internal/service/resend.go` is shared by the preview and the sending.
 - Kafka refuses a whole batch for one bad message, so `ProduceAll` sends refused ones again alone.
 - `learnPartitions` refreshes the producer when a topic got more partitions. Without it, keys would go to the wrong partition for minutes.
+- Login is off until the first user exists, and everyone acts as an admin until then. `internal/api/auth.go` checks sessions and roles: every request that is not a GET needs an editor, and connections, users and the audit log need an admin. `TestEveryRouteNeedsItsRole` lists each route with its role, so add new ones there.
+- `service.Audit` records changes. `Connections.write` takes the event, and `f` may fill in its details. Never put message contents or secrets in it. The names of actions are in `audit-page.tsx`.
+- `service.WithActor` puts the user into the context. Live views check the session again every 15 seconds.
 - Brokers confirm changes before they apply them. Wait with `await` in `internal/service/topics.go`, so the next page load shows the change.
 - All API paths start with `/api/v1`. Errors are always `{"error":{"code","message"}}`, with a message a user can act on.
 
@@ -53,7 +56,7 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - Read-only clusters reject every write on the server.
 - Never return or log cluster passwords. Store them encrypted. A saved password is only reused if the servers and their security did not change (`resolve` in `internal/service/clusters.go`).
 - Every API route stays behind the host and cross-origin checks in `internal/api/api.go`.
-- There is no login yet, so published ports bind to `127.0.0.1` by default.
+- Login is off by default, so published ports bind to `127.0.0.1` by default.
 
 ## Commands
 
@@ -85,6 +88,7 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - UI copy: sentence case, plain verbs, and errors that say how to fix the problem.
 - Show a cluster's color with `ClusterMark`, always next to its name. Dialogs that change a cluster name it with `CurrentCluster`, and `ReadOnlyBadge` marks read-only ones (`src/features/clusters/cluster-label.tsx`).
 - A copied message must stay exact: `Part` in `send-message.tsx` keeps binary, null and empty apart, and a cut-off message can't be copied.
+- Hide actions with `useCanChange(cluster)` or `useCan(role)` from `src/features/auth/api.ts`. The server checks them too.
 - Every list page has search focused by `/`.
 - Small commits with clear messages. Build one phase at a time, then tell the user how to run and test it.
 
@@ -108,5 +112,6 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] 13 Dead letters: show why messages failed, send them back
 - [x] 14 Kafka Connect: connectors, why they fail, restart and pause
 - [x] Release 0.4
+- [x] 15 Login, roles and the audit log
 
-Later, keep the design open for: login + RBAC + audit log, ACLs, lag history and alerting.
+Later, keep the design open for: lag history and alerts (next), ACLs, share groups, roles per cluster, single sign-on.

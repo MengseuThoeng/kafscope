@@ -15,6 +15,7 @@ Kafscope — a UI for Apache Kafka. Open source, one small binary, and built to 
 - **Kafka Connect**: see connectors and their tasks, read why one failed, and restart, pause, resume or stop it.
 - **Consumer groups**: lag by partition, members, and resetting offsets with a preview of every change.
 - **Send messages** with a key, headers and a chosen partition, or copy an existing message into a new one.
+- **Login and roles**: give each person an account as viewer, editor or admin, and see who changed what in the audit log.
 
 Everything is keyboard friendly: `/` searches, `g` then a letter changes page.
 
@@ -111,6 +112,28 @@ Add the address of a Kafka Connect worker to a cluster, and its connectors show 
 - Connectors can't be created, edited or deleted here yet.
 - Kafka Connect uses the TLS settings of the cluster, and public certificates work too. Stopping needs Kafka 3.5 or newer.
 
+## Login, roles and the audit log
+
+Login is off at first, and everyone who can open Kafscope can do everything. Turn it on with **Set up login** in the menu at the top of the sidebar. That creates the first admin, who then adds the others under **Users**.
+
+| Role | Can |
+|---|---|
+| Viewer | See everything in all clusters, including messages, and export them |
+| Editor | Also send messages, and change topics, consumer groups and connectors |
+| Admin | Also manage cluster connections and users, and read the audit log |
+
+The server checks the role on every request. A read-only cluster refuses changes from everyone, also from admins. Roles count for all clusters: you can't give someone access to only one yet.
+
+To have login on from the first start, set `KAFSCOPE_ADMIN_USERNAME` and `KAFSCOPE_ADMIN_PASSWORD`. They create the first admin and are ignored once there is a user.
+
+If nobody can sign in anymore, give a user a new password from the command line. It is printed once:
+
+```
+docker exec kafscope /kafscope -reset-password ann
+```
+
+The **audit log** has every change made with Kafscope, and also exports, sign-ins and wrong passwords: who, when, on which cluster, and whether it worked. It never contains messages or passwords. It also works while login is off, but then without names. Entries are kept for a year, or as long as `KAFSCOPE_AUDIT_DAYS` says, and also go to the server's log output.
+
 ## Connect your own clusters
 
 Choose **Add cluster** in the cluster menu, or define clusters with environment variables. Those can't be edited in the UI.
@@ -144,7 +167,11 @@ If Kafscope runs in Docker and Kafka runs on your computer, use `host.docker.int
 
 ## Security
 
-Kafscope has no login yet. Anyone who can open it can use it, so the examples here only publish it on `127.0.0.1`. Don't expose it to a network you don't trust. To share it with a team, put it behind a proxy that asks for a login, add the host name to `KAFSCOPE_ALLOWED_HOSTS`, and mark production clusters read-only.
+Until you [set up login](#login-roles-and-the-audit-log), anyone who can open Kafscope can use it, so the examples here only publish it on `127.0.0.1`. To share it with a team:
+
+1. Turn on login first, while only you can reach it.
+2. Put it behind a proxy with HTTPS that sets `X-Forwarded-Proto`, because Kafscope itself only speaks HTTP. Without HTTPS, passwords can be read on the way.
+3. Add the host name to `KAFSCOPE_ALLOWED_HOSTS`, and mark production clusters read-only.
 
 To report a security problem, see [SECURITY.md](SECURITY.md).
 
@@ -157,9 +184,11 @@ The API only answers to `localhost` and IP addresses, which stops other websites
 | Variable | Default | Meaning |
 |---|---|---|
 | `KAFSCOPE_ADDR` | `127.0.0.1:8080` (`0.0.0.0:8080` in the image) | Address the server listens on |
-| `KAFSCOPE_DATA_DIR` | `kafscope` in your user config folder (`/data` in the image) | Where saved clusters are kept |
+| `KAFSCOPE_DATA_DIR` | `kafscope` in your user config folder (`/data` in the image) | Where saved clusters, users and the audit log are kept |
 | `KAFSCOPE_SECRET_KEY` | A generated key file | Encrypts saved passwords, 16 characters or more |
 | `KAFSCOPE_ALLOWED_HOSTS` | None | Extra host names for the UI, separated by commas |
+| `KAFSCOPE_ADMIN_USERNAME`, `KAFSCOPE_ADMIN_PASSWORD` | None | Turn on login with this admin, if there are no users yet |
+| `KAFSCOPE_AUDIT_DAYS` | `365` | How many days the audit log goes back |
 | `KAFSCOPE_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 
 ## Develop

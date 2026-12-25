@@ -2,6 +2,13 @@
 
 Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
 
+## Unreleased
+
+- **Login and roles**: give each person an account as viewer, editor or admin. Login stays off until you set it up in the UI, or with `KAFSCOPE_ADMIN_USERNAME` and `KAFSCOPE_ADMIN_PASSWORD`, so an update changes nothing by itself.
+- **Audit log**: see who changed what and when, and also exports and sign-ins. Entries are kept for a year, or as long as `KAFSCOPE_AUDIT_DAYS` says.
+- `kafscope -reset-password <user>` gives a user a new password if nobody can sign in anymore.
+- The database gets new tables on the first start. Version 0.4 can't be used with it anymore, so copy the data folder first if you may want to go back.
+
 ## 0.4.0 - 2026-12-24
 
 - **Kafka Connect**: see connectors and their tasks, read why one failed, and restart, pause, resume or stop it. A cluster can have several addresses, set in the cluster form or with `KAFSCOPE_CLUSTERS_<n>_CONNECT_<m>_URL`. Settings that look like secrets are hidden.
