@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -144,6 +145,16 @@ func run() error {
 	clusters := service.NewClusters(cfg.Clusters, db, kafka.Check, audit)
 	conns := service.NewConnections(clusters, pool)
 
+	groups := service.NewGroups(conns)
+	monitor := service.NewMonitor(groups, db, cfg.LagKeep)
+	var background sync.WaitGroup
+	background.Go(func() { monitor.Run(ctx) })
+	// Before the database closes. A failed start also has to end it.
+	defer func() {
+		stop()
+		background.Wait()
+	}()
+
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: api.New(api.Options{
@@ -155,7 +166,8 @@ func run() error {
 			Brokers:      service.NewBrokers(conns),
 			Topics:       service.NewTopics(conns),
 			Messages:     service.NewMessages(conns),
-			Groups:       service.NewGroups(conns),
+			Groups:       groups,
+			Monitor:      monitor,
 			Connect:      service.NewConnect(conns),
 			AllowedHosts: cfg.AllowedHosts,
 		}),

@@ -26,6 +26,8 @@ const (
 	CodeTooManySignIns    Code = "too_many_sign_ins"
 	CodeLoginOn           Code = "login_on"
 	CodeUserNotFound      Code = "user_not_found"
+	CodeRuleNotFound      Code = "rule_not_found"
+	CodeNotSent           Code = "not_sent"
 	CodeLastAdmin         Code = "last_admin"
 	CodeBrokerOffline     Code = "broker_offline"
 )

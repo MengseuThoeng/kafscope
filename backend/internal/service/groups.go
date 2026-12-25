@@ -47,14 +47,21 @@ type GroupPage struct {
 	PageSize int
 }
 
-func (s *Groups) List(ctx context.Context, id string, q GroupQuery) (GroupPage, error) {
+// load returns all groups of a cluster, at most a few seconds old. Callers share
+// the slice, so they must not change it.
+func (s *Groups) load(ctx context.Context, id string) ([]kafka.Group, error) {
 	cl, c, err := s.conns.client(ctx, id)
 	if err != nil {
-		return GroupPage{}, err
+		return nil, err
 	}
 	all, err := s.all.get(ctx, id, func(ctx context.Context) ([]kafka.Group, error) { return cl.Groups(ctx) })
+	return all, s.conns.explain(ctx, c, err)
+}
+
+func (s *Groups) List(ctx context.Context, id string, q GroupQuery) (GroupPage, error) {
+	all, err := s.load(ctx, id)
 	if err != nil {
-		return GroupPage{}, s.conns.explain(ctx, c, err)
+		return GroupPage{}, err
 	}
 	search := strings.ToLower(strings.TrimSpace(q.Search))
 	var groups []kafka.Group

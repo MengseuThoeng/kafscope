@@ -26,6 +26,9 @@ var minimum = map[string]account.Role{
 	"GET /health": "", "GET /session": "", "POST /session": "", "DELETE /session": "", "POST /setup": "",
 	"PUT /session/password": account.Viewer,
 	"GET /users":            account.Admin, "POST /users": account.Admin, "PATCH /users/{id}": account.Admin, "DELETE /users/{id}": account.Admin,
+	"GET /notifications": account.Admin, "PUT /notifications": account.Admin, "DELETE /notifications": account.Admin, "POST /notifications/test": account.Admin,
+	"GET /clusters/{id}/groups/{group}/lag": account.Viewer, "GET /clusters/{id}/alerts": account.Viewer,
+	"POST /clusters/{id}/alerts": account.Editor, "PUT /clusters/{id}/alerts/{rule}": account.Editor, "DELETE /clusters/{id}/alerts/{rule}": account.Editor,
 	"GET /audit":     account.Admin,
 	"POST /clusters": account.Admin, "POST /clusters/test": account.Admin,
 	"PUT /clusters/{id}": account.Admin, "DELETE /clusters/{id}": account.Admin,
@@ -62,10 +65,11 @@ func newLoginAPI(t *testing.T) (http.Handler, *service.Auth) {
 	pool := kafka.NewPool()
 	t.Cleanup(pool.Close)
 	conns := service.NewConnections(clusters, pool)
+	groups := service.NewGroups(conns)
 	return New(Options{
 		UI: http.NotFoundHandler(), Auth: auth, Audit: audit, Clusters: clusters,
 		Brokers: service.NewBrokers(conns), Topics: service.NewTopics(conns), Messages: service.NewMessages(conns),
-		Groups: service.NewGroups(conns), Connect: service.NewConnect(conns),
+		Groups: groups, Monitor: service.NewMonitor(groups, st, 7*24*time.Hour), Connect: service.NewConnect(conns),
 	}), auth
 }
 

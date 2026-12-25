@@ -36,7 +36,9 @@ type Config struct {
 	AdminPassword string
 	// AuditKeep is how long entries of the audit log are kept.
 	AuditKeep time.Duration
-	Clusters  []cluster.Cluster
+	// LagKeep is how long consumer lag is kept. Zero turns recording off.
+	LagKeep  time.Duration
+	Clusters []cluster.Cluster
 }
 
 // Load builds the configuration. getenv is os.Getenv outside of tests.
@@ -53,15 +55,13 @@ func Load(getenv func(string) string) (Config, error) {
 	if (cfg.AdminUsername == "") != (cfg.AdminPassword == "") {
 		return Config{}, errors.New("set both KAFSCOPE_ADMIN_USERNAME and KAFSCOPE_ADMIN_PASSWORD, or neither")
 	}
-	days := 365
-	if v := getenv("KAFSCOPE_AUDIT_DAYS"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 || n > 36500 {
-			return Config{}, fmt.Errorf("KAFSCOPE_AUDIT_DAYS must be a number of days from 1 to 36500, got %q", v)
-		}
-		days = n
+	var err error
+	if cfg.AuditKeep, err = days(getenv, "KAFSCOPE_AUDIT_DAYS", 365, 1, 36500); err != nil {
+		return Config{}, err
 	}
-	cfg.AuditKeep = time.Duration(days) * 24 * time.Hour
+	if cfg.LagKeep, err = days(getenv, "KAFSCOPE_LAG_DAYS", 7, 0, 365); err != nil {
+		return Config{}, err
+	}
 
 	if v := getenv("KAFSCOPE_ADDR"); v != "" {
 		if _, _, err := net.SplitHostPort(v); err != nil {
@@ -90,7 +90,6 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 	}
 
-	var err error
 	cfg.Clusters, err = loadClusters(getenv)
 	return cfg, err
 }
@@ -184,4 +183,14 @@ func loadCluster(get func(string) string) (cluster.Cluster, error) {
 	}
 	c.Normalize()
 	return c, c.Validate()
+}
+
+func days(getenv func(string) string, name string, n, lowest, highest int) (time.Duration, error) {
+	if v := getenv(name); v != "" {
+		var err error
+		if n, err = strconv.Atoi(v); err != nil || n < lowest || n > highest {
+			return 0, fmt.Errorf("%s must be a number of days from %d to %d, got %q", name, lowest, highest, v)
+		}
+	}
+	return time.Duration(n) * 24 * time.Hour, nil
 }

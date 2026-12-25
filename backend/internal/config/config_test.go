@@ -98,13 +98,13 @@ func TestRejectsBadClusters(t *testing.T) {
 }
 
 func TestAdminAndAudit(t *testing.T) {
-	cfg, err := Load(env(map[string]string{"KAFSCOPE_ADMIN_USERNAME": " ann ", "KAFSCOPE_ADMIN_PASSWORD": "p", "KAFSCOPE_AUDIT_DAYS": "30"}))
-	if err != nil || cfg.AdminUsername != "ann" || cfg.AdminPassword != "p" || cfg.AuditKeep.Hours() != 720 {
+	cfg, err := Load(env(map[string]string{"KAFSCOPE_ADMIN_USERNAME": " ann ", "KAFSCOPE_ADMIN_PASSWORD": "p", "KAFSCOPE_AUDIT_DAYS": "30", "KAFSCOPE_LAG_DAYS": "0"}))
+	if err != nil || cfg.AdminUsername != "ann" || cfg.AdminPassword != "p" || cfg.AuditKeep.Hours() != 720 || cfg.LagKeep != 0 {
 		t.Errorf("got %+v, %v", cfg, err)
 	}
 	for _, m := range []map[string]string{
 		{"KAFSCOPE_ADMIN_USERNAME": "ann"}, {"KAFSCOPE_ADMIN_PASSWORD": "hunter2"},
-		{"KAFSCOPE_AUDIT_DAYS": "0"}, {"KAFSCOPE_AUDIT_DAYS": "x"},
+		{"KAFSCOPE_AUDIT_DAYS": "0"}, {"KAFSCOPE_AUDIT_DAYS": "x"}, {"KAFSCOPE_LAG_DAYS": "-1"},
 	} {
 		if _, err := Load(env(m)); err == nil || strings.Contains(err.Error(), "hunter2") {
 			t.Errorf("%v: got %v", m, err)

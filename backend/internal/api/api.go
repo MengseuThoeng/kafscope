@@ -28,6 +28,7 @@ type Options struct {
 	Topics   *service.Topics
 	Messages *service.Messages
 	Groups   *service.Groups
+	Monitor  *service.Monitor
 	Connect  *service.Connect
 	// AllowedHosts are host names the API answers to besides localhost and IPs.
 	AllowedHosts []string
@@ -57,6 +58,7 @@ func New(opts Options) http.Handler {
 				r.Group(func(r chi.Router) {
 					r.Use(allow(account.Admin))
 					adminRoutes(r, opts.Auth, opts.Audit)
+					notificationRoutes(r, opts.Monitor)
 				})
 				r.Route("/clusters", func(r chi.Router) {
 					r.Use(changesNeedEditor)
@@ -69,6 +71,7 @@ func New(opts Options) http.Handler {
 					produceRoutes(r, opts.Messages)
 					resendRoutes(r, opts.Messages)
 					groupRoutes(r, opts.Groups)
+					alertRoutes(r, opts.Monitor)
 					connectRoutes(r, opts.Connect)
 				})
 			})

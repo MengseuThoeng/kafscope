@@ -49,6 +49,8 @@ var statusByCode = map[service.Code]int{
 	service.CodeTooManySignIns:    http.StatusTooManyRequests,
 	service.CodeLoginOn:           http.StatusConflict,
 	service.CodeUserNotFound:      http.StatusNotFound,
+	service.CodeRuleNotFound:      http.StatusNotFound,
+	service.CodeNotSent:           http.StatusBadGateway,
 	service.CodeLastAdmin:         http.StatusConflict,
 	service.CodeBrokerOffline:     http.StatusConflict,
 }
