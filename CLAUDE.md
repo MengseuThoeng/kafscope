@@ -113,5 +113,6 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] 14 Kafka Connect: connectors, why they fail, restart and pause
 - [x] Release 0.4
 - [x] 15 Login, roles and the audit log
+- [x] Release 0.5
 
 Later, keep the design open for: lag history and alerts (next), ACLs, share groups, roles per cluster, single sign-on.

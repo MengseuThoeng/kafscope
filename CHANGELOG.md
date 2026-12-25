@@ -2,7 +2,7 @@
 
 Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
 
-## Unreleased
+## 0.5.0 - 2026-12-25
 
 - **Login and roles**: give each person an account as viewer, editor or admin. Login stays off until you set it up in the UI, or with `KAFSCOPE_ADMIN_USERNAME` and `KAFSCOPE_ADMIN_PASSWORD`, so an update changes nothing by itself.
 - **Audit log**: see who changed what and when, and also exports and sign-ins. Entries are kept for a year, or as long as `KAFSCOPE_AUDIT_DAYS` says.
