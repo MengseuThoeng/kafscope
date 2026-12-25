@@ -27,6 +27,7 @@ Always:
 - **Saved passwords and private keys are encrypted** with a key in the data folder, or in `KAFSCOPE_SECRET_KEY`. They are never sent back to the browser or written to logs.
 - **A saved password is only reused** if the cluster's servers and security settings did not change. So an edited cluster can't send it somewhere else. The passwords of a Schema Registry and of Kafka Connect follow the same rule, and are never sent along with a redirect.
 - **Secrets in connector settings are hidden** by the server. It goes by the name of the setting, and finds passwords in addresses, so a secret under an unusual name can still show.
+- **Secrets of a connector stay with their server.** Someone who edits a connector can keep a hidden password without seeing it, but not after changing an address, driver or class. Kafscope recognizes these by name, so treat editors as people who may use your connectors' passwords. Whoever may create connectors can also read what the Kafka Connect workers can read, such as files.
 - **The address of a webhook counts as a password.** It is encrypted, and only admins can set it. They only see its host name afterwards. Notifications contain the names of clusters and consumer groups.
 - **Reading has limits.**
   - Every scan of a topic has a fixed limit.

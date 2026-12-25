@@ -12,7 +12,7 @@ Kafscope — a UI for Apache Kafka. Open source, one small binary, and built to 
 - **Messages**: browse by time or offset, search the text or by field, export to JSON or CSV, read JSON with exact 64-bit numbers, and watch new messages arrive live.
 - **Schema Registry**: read, search and export Avro, Protobuf and JSON Schema messages as JSON.
 - **Dead letters**: see why messages failed, and send them back to their topic after a preview.
-- **Kafka Connect**: see connectors and their tasks, read why one failed, and restart, pause, resume or stop it.
+- **Kafka Connect**: create and edit connectors such as Debezium in a form that knows their settings, read why one failed, and restart, pause or stop it.
 - **Consumer groups**: lag by partition, members, and resetting offsets with a preview of every change.
 - **Lag history and alerts**: a chart of how far behind each group is, and a message in Slack, Discord or your own service when it is too far behind.
 - **Send messages** with a key, headers and a chosen partition, or copy an existing message into a new one.
@@ -22,7 +22,7 @@ Everything is keyboard friendly: `/` searches, `g` then a letter changes page.
 
 Safety is built into the server, not only the UI:
 
-- Deleting a topic, purging it, deleting a group and resetting offsets all need the name typed out.
+- Deleting a topic, purging it, deleting a group or a connector, and resetting offsets all need the name typed out.
 - Read-only clusters refuse every change.
 - Every scan of a topic has limits, and browsing never joins a consumer group.
 
@@ -55,14 +55,14 @@ You need Docker and this repository.
 docker compose up --build
 ```
 
-Open http://localhost:8080. This also starts a local Kafka with sample topics (`orders`, `payments`, `user-profiles`, `app-logs`, `shipments` in Avro, and `payments.DLT` with failed messages), a Schema Registry, Kafka Connect with a few connectors (one of them fails on purpose), and a consumer group with some lag, already connected to Kafscope as "Local".
+Open http://localhost:8080. This also starts a local Kafka with sample topics (`orders`, `payments`, `user-profiles`, `app-logs`, `shipments` in Avro, and `payments.DLT` with failed messages), a Schema Registry, Kafka Connect with a few connectors (one of them fails on purpose), a PostgreSQL database to [try Debezium with](#try-debezium), and a consumer group with some lag, already connected to Kafscope as "Local".
 
 | Connecting from | Kafka address | Schema Registry | Kafka Connect |
 |---|---|---|---|
 | A container in this compose network | `kafka:9092` | `http://schema-registry:8081` | `http://connect:8083` |
 | Your computer | `localhost:29092` | `http://localhost:28081` | `http://localhost:28083` |
 
-Stop it with `docker compose down`. Add `-v` to also delete the Kafka data and your saved clusters.
+Stop it with `docker compose down`. Add `-v` to also delete the Kafka data, the sample database and your saved clusters.
 
 ## Search by field
 
@@ -144,8 +144,40 @@ Add the address of a Kafka Connect worker to a cluster, and its connectors show 
 - A failed connector or task shows the cause first, with the whole stack trace below it.
 - **Restart failed** restarts only what has failed, and tells you if it failed again. Resume, pause, stop and restart work too, and single tasks can be restarted.
 - Settings that look like secrets, such as passwords and keys, never leave the server. Kafscope goes by the name of the setting and finds passwords in addresses. A connector can still print a secret in its own error message, so use Kafka Connect's `${file:...}` references for them.
-- Connectors can't be created, edited or deleted here yet.
+- **New connector** lists what your Kafka Connect has installed, and shows the settings that the chosen class needs, with their descriptions. **Paste JSON** fills in the form from the documentation of a connector.
+- **Check settings** lets Kafka Connect try them without saving. Many connectors also log in to their database for that. What is wrong shows at the setting.
+- When you edit a connector, hidden settings keep their value unless you type a new one. If you change where it connects to, you have to type its passwords again.
+- Deleting a connector keeps its topics. A Debezium connector for PostgreSQL also leaves its replication slot in the database, which then keeps old logs until you drop the slot.
 - Kafka Connect uses the TLS settings of the cluster, and public certificates work too. Stopping needs Kafka 3.5 or newer.
+
+### Try Debezium
+
+The sample setup has a PostgreSQL database with a table `customers`, and the Debezium connector. Under **Connect**, choose **New connector**, then **Paste JSON**:
+
+```json
+{
+  "name": "shop-customers",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "database.hostname": "postgres",
+    "database.user": "shop",
+    "database.password": "sample",
+    "database.dbname": "shop",
+    "plugin.name": "pgoutput",
+    "topic.prefix": "shop",
+    "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "key.converter.schemas.enable": "false",
+    "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "value.converter.schemas.enable": "false"
+  }
+}
+```
+
+Create it, and the rows show up in the topic `shop.public.customers`. Open **Live** there, change a row, and watch the change arrive:
+
+```
+docker compose exec postgres psql -U shop -c "UPDATE customers SET city = 'Kep' WHERE id = 1"
+```
 
 ## Login, roles and the audit log
 

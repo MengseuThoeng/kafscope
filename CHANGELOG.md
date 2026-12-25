@@ -2,6 +2,11 @@
 
 Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
 
+## Unreleased
+
+- **Create, edit and delete connectors.** The form shows the settings that a connector needs, with descriptions from the connector itself, or is filled in from JSON. Kafka Connect checks the settings before they are saved, and problems show at the setting. Passwords stay hidden and are kept, unless the connector is pointed at another server.
+- The sample setup has a PostgreSQL database and the Debezium connector. Run `docker compose up --build` to get them.
+
 ## 0.6.0 - 2026-12-25
 
 - **Lag history**: Kafscope records the lag of all consumer groups every minute, and shows it as a chart on the page of a group. It goes back a week, or as long as `KAFSCOPE_LAG_DAYS` says. This means that Kafscope now talks to your clusters also while nobody has it open. Set it to 0 to turn that off.

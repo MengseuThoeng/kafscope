@@ -34,6 +34,8 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - `Data.Bytes` is always the original and `Data.Decoded` the readable form. Search and export use the decoded form, copying uses the original.
 - Kafka Connect (`internal/kafka/connect.go`) is its REST API. A cluster has a list of addresses, told apart by name, and `service.Connect` reads them side by side: one that fails becomes a problem in the list. `internal/kafka/http.go` has the HTTP client and error text it shares with the registry.
 - Connector settings hold secrets that Connect does not mark. `isSecret` and `maskText` hide them before they leave the `kafka` package, also in stack traces and errors.
+- Creating and editing connectors is in `internal/kafka/connect_edit.go`. Connectors rarely say which settings are required, so `ConnectorSettings` lets Kafka Connect check an empty one and takes what it misses.
+- A hidden setting is sent back as `keep`. `resolve` fills in its value, and refuses that if an address changed (`addressKey`), also for a check, because checks log in to databases. Kafka Connect repeats values in errors: pass them as `secrets` to `send`, which hides them.
 - A restarted task counts as running for a moment before it fails again, so `service.Connect` waits a second before it reads the state.
 - Live tail (`internal/kafka/tail.go`) reads each leader in its own loop on its own connections, and streams over SSE whose event IDs resume it. At most 20 are open, and a browser gets at most 2,000 messages a second.
 - Never cancel a fetch that Kafka is holding open: the client then closes the connection, and other requests on it fail. `fetchOnce` lets sent requests finish.
@@ -55,7 +57,7 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 ## Rules that must hold
 
 - Never scan a topic without limits. Browse: 100 messages by default, 1,000 max, at most 50,000 records or 15 seconds per scan. An export may return 10,000 messages within the same scan limits. Everything stops when the request is cancelled.
-- Deleting or purging a topic and resetting offsets need the typed name. The server checks it, not just the UI.
+- Deleting or purging a topic, deleting a group or a connector, and resetting offsets need the typed name. The server checks it, not just the UI.
 - Read-only clusters reject every write on the server.
 - Never return or log cluster passwords. Store them encrypted. A saved password is only reused if the servers and their security did not change (`resolve` in `internal/service/clusters.go`).
 - Every API route stays behind the host and cross-origin checks in `internal/api/api.go`.
@@ -75,7 +77,7 @@ scripts/smoke-test.sh <image>      # checks that an image becomes healthy
 
 CI (`.github/workflows/ci.yml`) runs all checks, with `-race` and govulncheck, and smoke-tests the image. Pushing a tag `v*` runs `release.yml`: binaries on GitHub Releases with the notes from `CHANGELOG.md`, and the image on `ghcr.io/mengseuthoeng/kafscope`. Add a changelog section before tagging.
 
-Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from the host. The Schema Registry is at `schema-registry:8081` and `localhost:28081`, Kafka Connect at `connect:8083` and `localhost:28083`.
+Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from the host. The Schema Registry is at `schema-registry:8081` and `localhost:28081`, Kafka Connect at `connect:8083` and `localhost:28083`. It is built from `docker/connect.Dockerfile`, which adds Debezium. PostgreSQL is at `postgres:5432` and `localhost:25432`.
 
 ## Conventions
 
@@ -119,5 +121,6 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] Release 0.5
 - [x] 16 Lag history and alerts
 - [x] Release 0.6
+- [x] 17 Create, edit and delete connectors, with a Debezium sample
 
 Later, keep the design open for: ACLs (next), share groups, roles per cluster, single sign-on.
