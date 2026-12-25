@@ -31,7 +31,7 @@ func setup(t *testing.T) fixture {
 			return kafka.Status{}, &kafka.ConnectError{Message: "down"}
 		}
 		return kafka.Status{Brokers: 1}, nil
-	}), checked}
+	}, nil), checked}
 }
 
 func input(name string) ClusterInput {

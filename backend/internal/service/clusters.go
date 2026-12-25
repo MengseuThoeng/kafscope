@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/MengseuThoeng/kafscope/backend/internal/account"
 	"github.com/MengseuThoeng/kafscope/backend/internal/cluster"
 	"github.com/MengseuThoeng/kafscope/backend/internal/kafka"
 	"github.com/MengseuThoeng/kafscope/backend/internal/store"
@@ -30,12 +31,15 @@ type Clusters struct {
 	managed []cluster.Cluster
 	store   clusterStore
 	check   checkFunc
+	audit   *Audit
 	// onChange runs after a cluster was edited or removed.
 	onChange []func(id string)
 }
 
-func NewClusters(managed []cluster.Cluster, store clusterStore, check checkFunc) *Clusters {
-	return &Clusters{managed: managed, store: store, check: check}
+// NewClusters records changes in audit, also those inside the clusters. It may
+// be nil in tests.
+func NewClusters(managed []cluster.Cluster, store clusterStore, check checkFunc, audit *Audit) *Clusters {
+	return &Clusters{managed: managed, store: store, check: check, audit: audit}
 }
 
 // OnChange registers f to run after a cluster was edited or removed. Call it
@@ -85,7 +89,11 @@ func (s *Clusters) Create(ctx context.Context, in ClusterInput) (cluster.Cluster
 	if err := s.validate(&c); err != nil {
 		return c, err
 	}
-	return c, storeError(s.store.Create(ctx, c))
+	err = storeError(s.store.Create(ctx, c))
+	s.audit.record(ctx, account.Event{
+		Action: "cluster.create", ClusterID: c.ID, ClusterName: c.Name, Target: c.Name, Details: strings.Join(c.BootstrapServers, ", "),
+	}, err)
+	return c, err
 }
 
 func (s *Clusters) Update(ctx context.Context, id string, in ClusterInput) (cluster.Cluster, error) {
@@ -101,14 +109,46 @@ func (s *Clusters) Update(ctx context.Context, id string, in ClusterInput) (clus
 	if err := s.validate(&c); err != nil {
 		return c, err
 	}
-	return c, s.changed(id, s.store.Update(ctx, c))
+	err = s.changed(id, s.store.Update(ctx, c))
+	s.audit.record(ctx, account.Event{
+		Action: "cluster.update", ClusterID: c.ID, ClusterName: c.Name, Target: c.Name, Details: difference(saved, c),
+	}, err)
+	return c, err
 }
 
 func (s *Clusters) Delete(ctx context.Context, id string) error {
-	if _, err := s.editable(ctx, id); err != nil {
+	c, err := s.editable(ctx, id)
+	if err != nil {
 		return err
 	}
-	return s.changed(id, s.store.Delete(ctx, id))
+	err = s.changed(id, s.store.Delete(ctx, id))
+	s.audit.record(ctx, account.Event{Action: "cluster.delete", ClusterID: c.ID, ClusterName: c.Name, Target: c.Name}, err)
+	return err
+}
+
+// difference says what changed, without any secrets.
+func difference(before, after cluster.Cluster) string {
+	var out []string
+	add := func(what string, changed bool) {
+		if changed {
+			out = append(out, what)
+		}
+	}
+	if before.Name != after.Name {
+		out = append(out, "name, before "+before.Name)
+	}
+	add("servers now "+strings.Join(after.BootstrapServers, ", "), !slices.Equal(before.BootstrapServers, after.BootstrapServers))
+	add("read-only on", !before.ReadOnly && after.ReadOnly)
+	add("read-only off", before.ReadOnly && !after.ReadOnly)
+	add("color", before.Color != after.Color)
+	add("TLS", before.TLS != after.TLS)
+	add("login", before.SASL != after.SASL)
+	add("Schema Registry", before.SchemaRegistry != after.SchemaRegistry)
+	add("Kafka Connect", !slices.Equal(before.Connect, after.Connect))
+	if len(out) == 0 {
+		return "Nothing changed"
+	}
+	return "Changed: " + strings.Join(out, "; ")
 }
 
 // Test checks settings that are not saved yet. id is the cluster being edited,
@@ -193,9 +233,8 @@ func (s *Clusters) validate(c *cluster.Cluster) error {
 
 // resolve fills in the saved secrets that the user left unchanged.
 //
-// There is no login yet, so anyone who opens the UI can edit a cluster. Without
-// the lessTrusted check they could point it at their own server and be sent the
-// saved password.
+// Without the lessTrusted check, anyone who may edit a cluster could point it at
+// their own server and be sent the saved password.
 func resolve(in ClusterInput, saved *cluster.Cluster) (cluster.Cluster, error) {
 	c := in.Cluster
 	c.Managed = false

@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/MengseuThoeng/kafscope/backend/internal/account"
 	"github.com/MengseuThoeng/kafscope/backend/internal/service"
 )
 
@@ -20,6 +21,8 @@ type Options struct {
 	Version string
 	// UI serves everything outside /api.
 	UI       http.Handler
+	Auth     *service.Auth
+	Audit    *service.Audit
 	Clusters *service.Clusters
 	Brokers  *service.Brokers
 	Topics   *service.Topics
@@ -43,20 +46,32 @@ func New(opts Options) http.Handler {
 		r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {
 			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "This API endpoint does not support that method.")
 		})
-		r.Get("/v1/health", func(w http.ResponseWriter, _ *http.Request) {
-			writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": opts.Version})
-		})
-		r.Route("/v1/clusters", func(r chi.Router) {
-			clusterRoutes(r, opts.Clusters)
-			brokerRoutes(r, opts.Brokers)
-			topicRoutes(r, opts.Topics)
-			messageRoutes(r, opts.Messages)
-			exportRoutes(r, opts.Messages)
-			tailRoutes(r, opts.Messages)
-			produceRoutes(r, opts.Messages)
-			resendRoutes(r, opts.Messages)
-			groupRoutes(r, opts.Groups)
-			connectRoutes(r, opts.Connect)
+		r.Route("/v1", func(r chi.Router) {
+			r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
+				writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": opts.Version})
+			})
+			sessionRoutes(r, opts.Auth)
+			r.Group(func(r chi.Router) {
+				r.Use(authenticate(opts.Auth))
+				accountRoutes(r, opts.Auth)
+				r.Group(func(r chi.Router) {
+					r.Use(allow(account.Admin))
+					adminRoutes(r, opts.Auth, opts.Audit)
+				})
+				r.Route("/clusters", func(r chi.Router) {
+					r.Use(changesNeedEditor)
+					clusterRoutes(r, opts.Clusters)
+					brokerRoutes(r, opts.Brokers)
+					topicRoutes(r, opts.Topics)
+					messageRoutes(r, opts.Messages)
+					exportRoutes(r, opts.Messages)
+					tailRoutes(r, opts.Messages)
+					produceRoutes(r, opts.Messages)
+					resendRoutes(r, opts.Messages)
+					groupRoutes(r, opts.Groups)
+					connectRoutes(r, opts.Connect)
+				})
+			})
 		})
 	})
 
@@ -65,7 +80,7 @@ func New(opts Options) http.Handler {
 }
 
 // blockCrossOrigin stops other websites from sending writes through the user's
-// browser, which matters because there is no login yet.
+// browser, which would act with their session.
 func blockCrossOrigin(next http.Handler) http.Handler {
 	p := http.NewCrossOriginProtection()
 	p.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

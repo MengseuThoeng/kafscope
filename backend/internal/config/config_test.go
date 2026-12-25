@@ -3,6 +3,7 @@ package config
 import (
 	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/MengseuThoeng/kafscope/backend/internal/cluster"
@@ -92,6 +93,21 @@ func TestRejectsBadClusters(t *testing.T) {
 	} {
 		if _, err := Load(env(m)); err == nil {
 			t.Errorf("%s: expected an error", name)
+		}
+	}
+}
+
+func TestAdminAndAudit(t *testing.T) {
+	cfg, err := Load(env(map[string]string{"KAFSCOPE_ADMIN_USERNAME": " ann ", "KAFSCOPE_ADMIN_PASSWORD": "p", "KAFSCOPE_AUDIT_DAYS": "30"}))
+	if err != nil || cfg.AdminUsername != "ann" || cfg.AdminPassword != "p" || cfg.AuditKeep.Hours() != 720 {
+		t.Errorf("got %+v, %v", cfg, err)
+	}
+	for _, m := range []map[string]string{
+		{"KAFSCOPE_ADMIN_USERNAME": "ann"}, {"KAFSCOPE_ADMIN_PASSWORD": "hunter2"},
+		{"KAFSCOPE_AUDIT_DAYS": "0"}, {"KAFSCOPE_AUDIT_DAYS": "x"},
+	} {
+		if _, err := Load(env(m)); err == nil || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("%v: got %v", m, err)
 		}
 	}
 }

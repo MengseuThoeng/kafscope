@@ -21,6 +21,12 @@ const (
 	CodeTooManyExports    Code = "too_many_exports"
 	CodeKafka             Code = "kafka_error"
 	CodeBrokerNotFound    Code = "broker_not_found"
+	CodeSignedOut         Code = "signed_out"
+	CodeSignIn            Code = "wrong_login"
+	CodeTooManySignIns    Code = "too_many_sign_ins"
+	CodeLoginOn           Code = "login_on"
+	CodeUserNotFound      Code = "user_not_found"
+	CodeLastAdmin         Code = "last_admin"
 	CodeBrokerOffline     Code = "broker_offline"
 )
 

@@ -44,6 +44,12 @@ var statusByCode = map[service.Code]int{
 	service.CodeTooManyExports:    http.StatusTooManyRequests,
 	service.CodeKafka:             http.StatusBadGateway,
 	service.CodeBrokerNotFound:    http.StatusNotFound,
+	service.CodeSignedOut:         http.StatusUnauthorized,
+	service.CodeSignIn:            http.StatusForbidden,
+	service.CodeTooManySignIns:    http.StatusTooManyRequests,
+	service.CodeLoginOn:           http.StatusConflict,
+	service.CodeUserNotFound:      http.StatusNotFound,
+	service.CodeLastAdmin:         http.StatusConflict,
 	service.CodeBrokerOffline:     http.StatusConflict,
 }
 

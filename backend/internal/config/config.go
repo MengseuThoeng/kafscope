@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/MengseuThoeng/kafscope/backend/internal/cluster"
 )
@@ -30,18 +31,37 @@ type Config struct {
 	SecretKey string
 	// AllowedHosts are extra host names the UI may be opened with.
 	AllowedHosts []string
-	Clusters     []cluster.Cluster
+	// AdminUsername and AdminPassword are for the first user, if there is none.
+	AdminUsername string
+	AdminPassword string
+	// AuditKeep is how long entries of the audit log are kept.
+	AuditKeep time.Duration
+	Clusters  []cluster.Cluster
 }
 
 // Load builds the configuration. getenv is os.Getenv outside of tests.
 func Load(getenv func(string) string) (Config, error) {
-	// Local only by default: there is no login yet.
+	// Local only by default: login is off until someone sets it up.
 	cfg := Config{
-		Addr:      "127.0.0.1:8080",
-		LogLevel:  slog.LevelInfo,
-		DataDir:   getenv("KAFSCOPE_DATA_DIR"),
-		SecretKey: getenv("KAFSCOPE_SECRET_KEY"),
+		Addr:          "127.0.0.1:8080",
+		LogLevel:      slog.LevelInfo,
+		DataDir:       getenv("KAFSCOPE_DATA_DIR"),
+		SecretKey:     getenv("KAFSCOPE_SECRET_KEY"),
+		AdminUsername: strings.TrimSpace(getenv("KAFSCOPE_ADMIN_USERNAME")),
+		AdminPassword: getenv("KAFSCOPE_ADMIN_PASSWORD"),
 	}
+	if (cfg.AdminUsername == "") != (cfg.AdminPassword == "") {
+		return Config{}, errors.New("set both KAFSCOPE_ADMIN_USERNAME and KAFSCOPE_ADMIN_PASSWORD, or neither")
+	}
+	days := 365
+	if v := getenv("KAFSCOPE_AUDIT_DAYS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 36500 {
+			return Config{}, fmt.Errorf("KAFSCOPE_AUDIT_DAYS must be a number of days from 1 to 36500, got %q", v)
+		}
+		days = n
+	}
+	cfg.AuditKeep = time.Duration(days) * 24 * time.Hour
 
 	if v := getenv("KAFSCOPE_ADDR"); v != "" {
 		if _, _, err := net.SplitHostPort(v); err != nil {

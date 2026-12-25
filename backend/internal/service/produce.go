@@ -7,6 +7,7 @@ import (
 
 	"github.com/twmb/franz-go/pkg/kerr"
 
+	"github.com/MengseuThoeng/kafscope/backend/internal/account"
 	"github.com/MengseuThoeng/kafscope/backend/internal/kafka"
 )
 
@@ -38,9 +39,13 @@ func (s *Messages) Send(ctx context.Context, id, topic string, m kafka.Outgoing)
 	}
 
 	var sent kafka.Sent
-	err := s.conns.write(ctx, id, func(ctx context.Context, cl *kafka.Client) error {
+	e := &account.Event{Action: "message.send", Target: topic}
+	err := s.conns.write(ctx, id, e, func(ctx context.Context, cl *kafka.Client) error {
 		var err error
 		sent, err = cl.Produce(ctx, topic, m)
+		if err == nil {
+			e.Details = fmt.Sprintf("Partition %d, offset %d", sent.Partition, sent.Offset)
+		}
 		return sendError(topic, m, err)
 	})
 	return sent, err

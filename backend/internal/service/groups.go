@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/twmb/franz-go/pkg/kerr"
 
+	"github.com/MengseuThoeng/kafscope/backend/internal/account"
 	"github.com/MengseuThoeng/kafscope/backend/internal/kafka"
 )
 
@@ -134,7 +136,8 @@ func (s *Groups) Reset(ctx context.Context, id, group string, r kafka.Reset, con
 		return nil, err
 	}
 	var changes []kafka.OffsetChange
-	err := s.conns.write(ctx, id, func(ctx context.Context, cl *kafka.Client) error {
+	e := &account.Event{Action: "group.reset", Target: group}
+	err := s.conns.write(ctx, id, e, func(ctx context.Context, cl *kafka.Client) error {
 		defer s.all.drop(id)
 		if err := s.checkIdle(ctx, cl, group, confirm); err != nil {
 			return err
@@ -146,6 +149,7 @@ func (s *Groups) Reset(ctx context.Context, id, group string, r kafka.Reset, con
 		if len(changes) == 0 {
 			return &Error{Code: CodeInvalid, Message: "No partition has an offset to move. Pick another way to reset."}
 		}
+		e.Details = resetText(r, len(changes))
 		return groupError(group, cl.CommitOffsets(ctx, group, changes))
 	})
 	return changes, err
@@ -154,7 +158,8 @@ func (s *Groups) Reset(ctx context.Context, id, group string, r kafka.Reset, con
 // Delete removes a group that has no members, with its offsets. confirm must
 // repeat its name.
 func (s *Groups) Delete(ctx context.Context, id, group, confirm string) error {
-	return s.conns.write(ctx, id, func(ctx context.Context, cl *kafka.Client) error {
+	e := &account.Event{Action: "group.delete", Target: group}
+	return s.conns.write(ctx, id, e, func(ctx context.Context, cl *kafka.Client) error {
 		defer s.all.drop(id)
 		if err := s.checkIdle(ctx, cl, group, confirm); err != nil {
 			return err
@@ -234,4 +239,19 @@ func resetError(group string, r kafka.Reset, err error) error {
 		return &Error{Code: CodeInvalid, Field: "partition", Message: fmt.Sprintf("The topic %s has no partition %d, or does not exist.", r.Topic, *r.Partition)}
 	}
 	return groupError(group, topicError(r.Topic, err))
+}
+
+func resetText(r kafka.Reset, partitions int) string {
+	to := map[kafka.ResetTo]string{
+		kafka.ResetEarliest: "to the earliest offset",
+		kafka.ResetLatest:   "to the latest offset",
+		kafka.ResetOffset:   fmt.Sprintf("to offset %d", r.Offset),
+		kafka.ResetTime:     "to " + r.Time.UTC().Format(time.RFC3339),
+		kafka.ResetShift:    fmt.Sprintf("by %+d", r.Shift),
+	}[r.To]
+	topic := ""
+	if r.Topic != "" {
+		topic = " of " + r.Topic
+	}
+	return fmt.Sprintf("Moved %s%s %s", plural(partitions, "partition"), topic, to)
 }

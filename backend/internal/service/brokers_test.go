@@ -24,7 +24,7 @@ func setupKafka(t *testing.T, opts ...kfake.Opt) (*Clusters, *Connections, *kfak
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	managed := []cluster.Cluster{{ID: "env-fake", Name: "Fake", BootstrapServers: k.ListenAddrs(), Managed: true}}
-	clusters := NewClusters(managed, st, kafka.Check)
+	clusters := NewClusters(managed, st, kafka.Check, nil)
 	pool := kafka.NewPool()
 	t.Cleanup(pool.Close)
 	return clusters, NewConnections(clusters, pool), k

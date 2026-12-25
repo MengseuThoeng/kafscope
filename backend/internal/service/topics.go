@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/twmb/franz-go/pkg/kerr"
 
+	"github.com/MengseuThoeng/kafscope/backend/internal/account"
 	"github.com/MengseuThoeng/kafscope/backend/internal/kafka"
 )
 
@@ -120,7 +122,11 @@ func read[V any](ctx context.Context, conns *Connections, id, topic string, f fu
 var validTopic = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,249}$`)
 
 func (s *Topics) Create(ctx context.Context, id string, t kafka.NewTopic) error {
-	return s.conns.write(ctx, id, func(ctx context.Context, cl *kafka.Client) error {
+	e := &account.Event{Action: "topic.create", Target: t.Name}
+	if t.Partitions > 0 {
+		e.Details = plural(t.Partitions, "partition")
+	}
+	return s.conns.write(ctx, id, e, func(ctx context.Context, cl *kafka.Client) error {
 		switch {
 		case t.Name == "":
 			return &Error{Code: CodeInvalid, Field: "name", Message: "Enter a name."}
@@ -141,7 +147,8 @@ func (s *Topics) Create(ctx context.Context, id string, t kafka.NewTopic) error 
 
 // Delete removes a topic. confirm must repeat its name.
 func (s *Topics) Delete(ctx context.Context, id, topic, confirm string) error {
-	return s.conns.write(ctx, id, func(ctx context.Context, cl *kafka.Client) error {
+	e := &account.Event{Action: "topic.delete", Target: topic}
+	return s.conns.write(ctx, id, e, func(ctx context.Context, cl *kafka.Client) error {
 		if err := s.checkDestructive(ctx, cl, topic, confirm); err != nil {
 			return err
 		}
@@ -157,12 +164,16 @@ func (s *Topics) Delete(ctx context.Context, id, topic, confirm string) error {
 // confirm must repeat its name.
 func (s *Topics) Purge(ctx context.Context, id, topic, confirm string) (int64, error) {
 	var removed int64
-	err := s.conns.write(ctx, id, func(ctx context.Context, cl *kafka.Client) error {
+	e := &account.Event{Action: "topic.purge", Target: topic}
+	err := s.conns.write(ctx, id, e, func(ctx context.Context, cl *kafka.Client) error {
 		if err := s.checkDestructive(ctx, cl, topic, confirm); err != nil {
 			return err
 		}
 		n, err := cl.PurgeTopic(ctx, topic)
 		removed = n
+		if err == nil {
+			e.Details = "About " + plural(n, "message")
+		}
 		if errors.Is(err, kerr.PolicyViolation) {
 			return &Error{Code: CodeKafka, Message: "Kafka can't purge a topic that is only compacted. Set cleanup.policy to include delete, then try again."}
 		}
@@ -173,7 +184,8 @@ func (s *Topics) Purge(ctx context.Context, id, topic, confirm string) (int64, e
 
 // SetPartitions raises the number of partitions of a topic to total.
 func (s *Topics) SetPartitions(ctx context.Context, id, topic string, total int) error {
-	return s.conns.write(ctx, id, func(ctx context.Context, cl *kafka.Client) error {
+	e := &account.Event{Action: "topic.partitions", Target: topic}
+	return s.conns.write(ctx, id, e, func(ctx context.Context, cl *kafka.Client) error {
 		t, err := cl.Topic(ctx, topic)
 		switch {
 		case err != nil:
@@ -185,6 +197,7 @@ func (s *Topics) SetPartitions(ctx context.Context, id, topic string, total int)
 		case total > maxPartitions:
 			return &Error{Code: CodeInvalid, Field: "total", Message: fmt.Sprintf("Use %d or less.", maxPartitions)}
 		}
+		e.Details = fmt.Sprintf("From %d to %d", t.Partitions, total)
 		err = cl.SetPartitions(ctx, topic, total)
 		if errors.Is(err, kerr.InvalidPartitions) {
 			return &Error{Code: CodeInvalid, Field: "total", Message: kafka.Explain(err)}
@@ -204,7 +217,8 @@ func (s *Topics) SetPartitions(ctx context.Context, id, topic string, total int)
 
 // Alter changes the settings in set, and returns those in reset to the default.
 func (s *Topics) Alter(ctx context.Context, id, topic string, set map[string]string, reset []string) error {
-	return s.conns.write(ctx, id, func(ctx context.Context, cl *kafka.Client) error {
+	e := &account.Event{Action: "topic.settings", Target: topic, Details: settingsText(set, reset)}
+	return s.conns.write(ctx, id, e, func(ctx context.Context, cl *kafka.Client) error {
 		if len(set)+len(reset) == 0 {
 			return &Error{Code: CodeInvalid, Message: "Change at least one setting."}
 		}
@@ -294,4 +308,22 @@ func createError(topic string, err error) error {
 		return err
 	}
 	return &Error{Code: CodeInvalid, Field: field, Message: kafka.Explain(err)}
+}
+
+func settingsText(set map[string]string, reset []string) string {
+	var out []string
+	for _, name := range slices.Sorted(maps.Keys(set)) {
+		out = append(out, name+" = "+set[name])
+	}
+	for _, name := range reset {
+		out = append(out, name+" back to the default")
+	}
+	return strings.Join(out, "; ")
+}
+
+func plural[N int | int32 | int64](n N, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return fmt.Sprintf("%d %ss", n, word)
 }

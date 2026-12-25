@@ -21,13 +21,14 @@ func TestClusterLifecycle(t *testing.T) {
 	}
 	defer st.Close()
 	h := New(Options{
-		UI: http.NotFoundHandler(),
+		Auth: newAuth(t, st),
+		UI:   http.NotFoundHandler(),
 		Clusters: service.NewClusters(nil, st, func(_ context.Context, c cluster.Cluster) (kafka.Status, error) {
 			if c.BootstrapServers[0] == "down:1" {
 				return kafka.Status{}, &kafka.ConnectError{Message: "It is down."}
 			}
 			return kafka.Status{ClusterID: "k", Brokers: 3}, nil
-		}),
+		}, nil),
 	})
 	// call also makes sure that no response ever holds a secret.
 	call := func(method, path, body string, status int) string {

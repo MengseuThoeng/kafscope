@@ -6,7 +6,20 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
+
+	"github.com/MengseuThoeng/kafscope/backend/internal/service"
+	"github.com/MengseuThoeng/kafscope/backend/internal/store"
 )
+
+func newAuth(t *testing.T, st *store.Store) *service.Auth {
+	t.Helper()
+	auth, err := service.NewAuth(t.Context(), st, service.NewAudit(st, time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return auth
+}
 
 func newTestAPI(ui http.HandlerFunc) http.Handler {
 	if ui == nil {

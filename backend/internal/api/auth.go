@@ -1,0 +1,267 @@
+package api
+
+import (
+	"context"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/MengseuThoeng/kafscope/backend/internal/account"
+	"github.com/MengseuThoeng/kafscope/backend/internal/service"
+)
+
+const (
+	sessionCookie = "kafscope_session"
+	maxLoginBody  = 8 << 10
+	// recheck is how soon a live view ends after its session did.
+	recheck = 15 * time.Second
+)
+
+type userResponse struct {
+	ID   string       `json:"id"`
+	Name string       `json:"name"`
+	Role account.Role `json:"role"`
+}
+
+type sessionResponse struct {
+	// Login is false until the first user exists. Everyone is an admin then.
+	Login bool `json:"login"`
+	// User is null if nobody is signed in.
+	User *userResponse `json:"user"`
+}
+
+type userListItem struct {
+	userResponse
+	// LastSeen is null for a user without an open session.
+	LastSeen *time.Time `json:"lastSeen"`
+}
+
+type credentials struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+type eventResponse struct {
+	ID      int64     `json:"id"`
+	Time    time.Time `json:"time"`
+	User    string    `json:"user"`
+	Action  string    `json:"action"`
+	Cluster string    `json:"cluster"`
+	Target  string    `json:"target"`
+	Details string    `json:"details"`
+	Error   string    `json:"error"`
+}
+
+type eventPageResponse struct {
+	Events   []eventResponse `json:"events"`
+	Total    int             `json:"total"`
+	Page     int             `json:"page"`
+	PageSize int             `json:"pageSize"`
+}
+
+func toUser(u account.User) userResponse { return userResponse{u.ID, u.Name, u.Role} }
+
+func sessionToken(r *http.Request) string {
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		return c.Value
+	}
+	return ""
+}
+
+func setSession(w http.ResponseWriter, r *http.Request, token string) {
+	c := &http.Cookie{
+		Name: sessionCookie, Value: token, Path: "/api", MaxAge: int(service.SessionLife.Seconds()),
+		HttpOnly: true, SameSite: http.SameSiteStrictMode,
+		// Without TLS a secure cookie would never come back. The header is from
+		// a proxy, and a client that fakes it only hurts itself.
+		Secure: r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"),
+	}
+	if token == "" {
+		c.MaxAge = -1
+	}
+	http.SetCookie(w, c)
+}
+
+// authenticate puts the user into the context, and refuses everyone else.
+func authenticate(auth *service.Auth) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			token := sessionToken(r)
+			u, err := auth.Authenticate(r.Context(), token)
+			if err != nil {
+				fail(w, r, err)
+				return
+			}
+			ctx := service.WithActor(r.Context(), u)
+			if strings.HasSuffix(r.URL.Path, "/live") {
+				// It stays open for hours, so check again now and then.
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithCancel(ctx)
+				defer cancel()
+				go func() {
+					t := time.NewTicker(recheck)
+					defer t.Stop()
+					for {
+						select {
+						case <-ctx.Done():
+							return
+						case <-t.C:
+							if _, err := auth.Authenticate(ctx, token); err != nil {
+								cancel()
+								return
+							}
+						}
+					}
+				}()
+			}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, roleKey{}, u.Role)))
+		})
+	}
+}
+
+type roleKey struct{}
+
+// allow refuses users whose role does not include role.
+func allow(role account.Role) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if have, _ := r.Context().Value(roleKey{}).(account.Role); !have.Includes(role) {
+				writeError(w, http.StatusForbidden, "not_allowed", "Your account can't do this. It needs the role "+string(role)+". Ask an admin.")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// changesNeedEditor covers every route that is not a plain read, so that a new
+// one can't be forgotten.
+func changesNeedEditor(next http.Handler) http.Handler {
+	editor := allow(account.Editor)(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			next.ServeHTTP(w, r)
+			return
+		}
+		editor.ServeHTTP(w, r)
+	})
+}
+
+// sessionRoutes work without being signed in.
+func sessionRoutes(r chi.Router, s *service.Auth) {
+	r.Get("/session", handle(http.StatusOK, func(r *http.Request) (any, error) {
+		login, err := s.Required(r.Context())
+		if err != nil || !login {
+			return sessionResponse{}, err
+		}
+		u, err := s.Authenticate(r.Context(), sessionToken(r))
+		if err != nil {
+			if e, ok := err.(*service.Error); ok && e.Code == service.CodeSignedOut {
+				return sessionResponse{Login: true}, nil
+			}
+			return nil, err
+		}
+		me := toUser(u)
+		return sessionResponse{Login: true, User: &me}, nil
+	}))
+	start := func(open func(*http.Request, credentials) (string, account.User, error)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			handleUpTo(maxLoginBody, http.StatusOK, func(r *http.Request) (any, error) {
+				var req credentials
+				if err := readJSON(r, &req); err != nil {
+					return nil, err
+				}
+				token, u, err := open(r, req)
+				if err != nil {
+					return nil, err
+				}
+				setSession(w, r, token)
+				me := toUser(u)
+				return sessionResponse{Login: true, User: &me}, nil
+			})(w, r)
+		}
+	}
+	r.Post("/session", start(func(r *http.Request, c credentials) (string, account.User, error) {
+		remote, _, _ := net.SplitHostPort(r.RemoteAddr)
+		return s.SignIn(r.Context(), c.Username, c.Password, remote)
+	}))
+	r.Post("/setup", start(func(r *http.Request, c credentials) (string, account.User, error) {
+		return s.SetUp(r.Context(), c.Username, c.Password)
+	}))
+	r.Delete("/session", func(w http.ResponseWriter, r *http.Request) {
+		handle(http.StatusNoContent, func(r *http.Request) (any, error) {
+			if err := s.SignOut(r.Context(), sessionToken(r)); err != nil {
+				return nil, err
+			}
+			setSession(w, r, "")
+			return nil, nil
+		})(w, r)
+	})
+}
+
+// accountRoutes are for everyone who is signed in.
+func accountRoutes(r chi.Router, s *service.Auth) {
+	r.Put("/session/password", handleUpTo(maxLoginBody, http.StatusNoContent, func(r *http.Request) (any, error) {
+		var req struct {
+			Current  string `json:"current"`
+			Password string `json:"password"`
+		}
+		if err := readJSON(r, &req); err != nil {
+			return nil, err
+		}
+		return nil, s.ChangePassword(r.Context(), sessionToken(r), req.Current, req.Password)
+	}))
+}
+
+// adminRoutes are for admins only.
+func adminRoutes(r chi.Router, s *service.Auth, audit *service.Audit) {
+	r.Get("/users", handle(http.StatusOK, func(r *http.Request) (any, error) {
+		users, err := s.Users(r.Context())
+		out := make([]userListItem, len(users))
+		for i, u := range users {
+			out[i].userResponse = toUser(u)
+			if !u.LastSeen.IsZero() {
+				out[i].LastSeen = &u.LastSeen
+			}
+		}
+		return out, err
+	}))
+	r.Post("/users", handleUpTo(maxLoginBody, http.StatusCreated, func(r *http.Request) (any, error) {
+		var req struct {
+			credentials
+			Role account.Role `json:"role"`
+		}
+		if err := readJSON(r, &req); err != nil {
+			return nil, err
+		}
+		u, err := s.CreateUser(r.Context(), req.Username, req.Role, req.Password)
+		return toUser(u), err
+	}))
+	r.Patch("/users/{id}", handleUpTo(maxLoginBody, http.StatusOK, func(r *http.Request) (any, error) {
+		var req struct {
+			Role     *account.Role `json:"role"`
+			Password *string       `json:"password"`
+		}
+		if err := readJSON(r, &req); err != nil {
+			return nil, err
+		}
+		u, err := s.UpdateUser(r.Context(), chi.URLParam(r, "id"), req.Role, req.Password)
+		return toUser(u), err
+	}))
+	r.Delete("/users/{id}", handle(http.StatusNoContent, func(r *http.Request) (any, error) {
+		return nil, s.DeleteUser(r.Context(), chi.URLParam(r, "id"))
+	}))
+	r.Get("/audit", handle(http.StatusOK, func(r *http.Request) (any, error) {
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		p, err := audit.List(r.Context(), r.URL.Query().Get("search"), page)
+		out := eventPageResponse{Events: make([]eventResponse, len(p.Events)), Total: p.Total, Page: p.Page, PageSize: p.PageSize}
+		for i, e := range p.Events {
+			out.Events[i] = eventResponse{e.ID, e.Time.UTC(), e.User, e.Action, e.ClusterName, e.Target, e.Details, e.Error}
+		}
+		return out, err
+	}))
+}

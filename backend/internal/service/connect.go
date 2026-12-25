@@ -4,11 +4,13 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/MengseuThoeng/kafscope/backend/internal/account"
 	"github.com/MengseuThoeng/kafscope/backend/internal/kafka"
 )
 
@@ -153,21 +155,23 @@ func (s *Connect) Change(ctx context.Context, id, connect, name string, action k
 	if action == kafka.RestartConnector || action == kafka.RestartFailed {
 		pause = restartPause
 	}
-	return s.write(ctx, id, connect, name, pause, func(ctx context.Context, cl *kafka.Client) error {
+	e := &account.Event{Action: "connector." + string(action), Target: name, Details: "On " + connect}
+	return s.write(ctx, id, connect, name, e, pause, func(ctx context.Context, cl *kafka.Client) error {
 		return cl.ChangeConnector(ctx, connect, name, action)
 	}, func(c kafka.Connector) bool { return settled(c, action) })
 }
 
 // RestartTask restarts one task and returns the connector after it.
 func (s *Connect) RestartTask(ctx context.Context, id, connect, name string, task int) (Connector, error) {
-	return s.write(ctx, id, connect, name, restartPause, func(ctx context.Context, cl *kafka.Client) error {
+	e := &account.Event{Action: "connector.restart-task", Target: name, Details: fmt.Sprintf("Task %d, on %s", task, connect)}
+	return s.write(ctx, id, connect, name, e, restartPause, func(ctx context.Context, cl *kafka.Client) error {
 		return cl.RestartTask(ctx, connect, name, task)
 	}, func(c kafka.Connector) bool { return settled(c, kafka.RestartConnector) })
 }
 
-func (s *Connect) write(ctx context.Context, id, connect, name string, pause time.Duration, change func(context.Context, *kafka.Client) error, done func(kafka.Connector) bool) (Connector, error) {
+func (s *Connect) write(ctx context.Context, id, connect, name string, e *account.Event, pause time.Duration, change func(context.Context, *kafka.Client) error, done func(kafka.Connector) bool) (Connector, error) {
 	var out kafka.Connector
-	err := s.conns.write(ctx, id, func(ctx context.Context, cl *kafka.Client) error {
+	err := s.conns.write(ctx, id, e, func(ctx context.Context, cl *kafka.Client) error {
 		defer s.all.drop(id)
 		if err := change(ctx, cl); err != nil {
 			return connectError(err)

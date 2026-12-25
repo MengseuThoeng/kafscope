@@ -11,6 +11,7 @@ import (
 
 	"github.com/twmb/franz-go/pkg/kerr"
 
+	"github.com/MengseuThoeng/kafscope/backend/internal/account"
 	"github.com/MengseuThoeng/kafscope/backend/internal/kafka"
 )
 
@@ -105,6 +106,10 @@ func (s *Messages) Export(ctx context.Context, id, topic string, q MessageQuery,
 	if err != nil {
 		return s.conns.explain(ctx, c, partitionError(topic, q.Partition, err))
 	}
+	// Exports leave Kafscope, so they are recorded although nothing changes.
+	s.conns.clusters.audit.record(ctx, account.Event{
+		Action: "message.export", ClusterID: c.ID, ClusterName: c.Name, Target: topic, Details: plural(len(r.Messages), "message"),
+	}, nil)
 	write(r)
 	return nil
 }

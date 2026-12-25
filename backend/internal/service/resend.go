@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
+	"github.com/MengseuThoeng/kafscope/backend/internal/account"
 	"github.com/MengseuThoeng/kafscope/backend/internal/kafka"
 )
 
@@ -72,7 +74,8 @@ func (s *Messages) PreviewResend(ctx context.Context, id, topic string, r Resend
 func (s *Messages) Resend(ctx context.Context, id, topic string, r Resend) (ResendResult, error) {
 	var out ResendResult
 	// Closing the browser must not stop this halfway.
-	err := s.conns.write(context.WithoutCancel(ctx), id, func(ctx context.Context, cl *kafka.Client) error {
+	e := &account.Event{Action: "message.resend", Target: topic}
+	err := s.conns.write(context.WithoutCancel(ctx), id, e, func(ctx context.Context, cl *kafka.Client) error {
 		plan, result, err := planResend(ctx, cl, topic, r)
 		if err != nil || len(plan) == 0 {
 			out = result
@@ -94,6 +97,7 @@ func (s *Messages) Resend(ctx context.Context, id, topic string, r Resend) (Rese
 			}
 		}
 		out = result
+		e.Details = result.text()
 		return nil
 	})
 	return out, err
@@ -222,4 +226,15 @@ func reasonOf(err error) string {
 		return e.Message
 	}
 	return kafka.Explain(err)
+}
+
+func (r ResendResult) text() string {
+	var out []string
+	for _, t := range r.Targets {
+		out = append(out, plural(t.Messages, "message")+" to "+t.Topic)
+	}
+	if n := len(r.NotSent); n > 0 {
+		out = append(out, fmt.Sprintf("%d not sent", n))
+	}
+	return strings.Join(out, "; ")
 }

@@ -28,6 +28,7 @@ var version = "dev"
 func main() {
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	healthcheck := flag.Bool("healthcheck", false, "exit 0 if the server on KAFSCOPE_ADDR answers, for container health checks")
+	resetPassword := flag.String("reset-password", "", "give this `user` a new password, print it and exit")
 	flag.Parse()
 	var err error
 	switch {
@@ -35,6 +36,8 @@ func main() {
 		fmt.Println("kafscope", version)
 	case *healthcheck:
 		err = checkHealth()
+	case *resetPassword != "":
+		err = newPassword(*resetPassword)
 	default:
 		err = run()
 	}
@@ -70,6 +73,47 @@ func checkHealth() error {
 	return nil
 }
 
+// newPassword is the way back in if nobody can sign in anymore. The server may
+// keep running.
+func newPassword(user string) error {
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		return err
+	}
+	slog.SetDefault(slog.New(slog.DiscardHandler))
+	ctx := context.Background()
+	db, err := store.Open(ctx, cfg.DataDir, cfg.SecretKey)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+	auth, err := service.NewAuth(ctx, db, service.NewAudit(db, cfg.AuditKeep))
+	if err != nil {
+		return err
+	}
+	password, err := auth.ResetPassword(ctx, user)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("The new password of %s is %s\nChange it after signing in.\n", user, password)
+	return nil
+}
+
+// firstAdmin turns login on with the account from the environment, unless there
+// already are users.
+func firstAdmin(ctx context.Context, cfg config.Config, auth *service.Auth) error {
+	if cfg.AdminUsername == "" {
+		return nil
+	}
+	if on, err := auth.Required(ctx); on || err != nil {
+		return err
+	}
+	if _, _, err := auth.SetUp(ctx, cfg.AdminUsername, cfg.AdminPassword); err != nil {
+		return fmt.Errorf("KAFSCOPE_ADMIN_USERNAME and KAFSCOPE_ADMIN_PASSWORD: %w", err)
+	}
+	return nil
+}
+
 func run() error {
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
@@ -86,9 +130,18 @@ func run() error {
 	}
 	defer func() { _ = db.Close() }()
 
+	audit := service.NewAudit(db, cfg.AuditKeep)
+	auth, err := service.NewAuth(ctx, db, audit)
+	if err != nil {
+		return err
+	}
+	if err := firstAdmin(ctx, cfg, auth); err != nil {
+		return err
+	}
+
 	pool := kafka.NewPool()
 	defer pool.Close()
-	clusters := service.NewClusters(cfg.Clusters, db, kafka.Check)
+	clusters := service.NewClusters(cfg.Clusters, db, kafka.Check, audit)
 	conns := service.NewConnections(clusters, pool)
 
 	srv := &http.Server{
@@ -96,6 +149,8 @@ func run() error {
 		Handler: api.New(api.Options{
 			Version:      version,
 			UI:           web.Handler(),
+			Auth:         auth,
+			Audit:        audit,
 			Clusters:     clusters,
 			Brokers:      service.NewBrokers(conns),
 			Topics:       service.NewTopics(conns),

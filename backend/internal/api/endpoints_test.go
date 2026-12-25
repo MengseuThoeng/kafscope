@@ -27,10 +27,11 @@ func TestClusterEndpoints(t *testing.T) {
 	defer st.Close()
 	pool := kafka.NewPool()
 	defer pool.Close()
-	clusters := service.NewClusters([]cluster.Cluster{{ID: "k", Name: "K", BootstrapServers: k.ListenAddrs(), Connect: []cluster.Connect{{Name: "main", URL: "http://127.0.0.1:1"}}}}, st, kafka.Check)
+	clusters := service.NewClusters([]cluster.Cluster{{ID: "k", Name: "K", BootstrapServers: k.ListenAddrs(), Connect: []cluster.Connect{{Name: "main", URL: "http://127.0.0.1:1"}}}}, st, kafka.Check, nil)
 	conns := service.NewConnections(clusters, pool)
 	h := New(Options{
-		UI: http.NotFoundHandler(), Clusters: clusters,
+		Auth: newAuth(t, st),
+		UI:   http.NotFoundHandler(), Clusters: clusters,
 		Brokers: service.NewBrokers(conns), Topics: service.NewTopics(conns), Messages: service.NewMessages(conns),
 		Groups: service.NewGroups(conns), Connect: service.NewConnect(conns),
 	})

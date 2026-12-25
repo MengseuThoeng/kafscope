@@ -69,11 +69,11 @@ func TestTailStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	clusters := service.NewClusters([]cluster.Cluster{{ID: "k", Name: "K", BootstrapServers: k.ListenAddrs()}}, st, kafka.Check)
+	clusters := service.NewClusters([]cluster.Cluster{{ID: "k", Name: "K", BootstrapServers: k.ListenAddrs()}}, st, kafka.Check, nil)
 	pool := kafka.NewPool()
 	t.Cleanup(pool.Close)
 	conns := service.NewConnections(clusters, pool)
-	server := httptest.NewServer(New(Options{UI: http.NotFoundHandler(), Clusters: clusters, Messages: service.NewMessages(conns)}))
+	server := httptest.NewServer(New(Options{Auth: newAuth(t, st), UI: http.NotFoundHandler(), Clusters: clusters, Messages: service.NewMessages(conns)}))
 	// Cleanups run in reverse, so open streams end before the server closes.
 	t.Cleanup(server.Close)
 

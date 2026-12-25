@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/MengseuThoeng/kafscope/backend/internal/account"
 	"github.com/MengseuThoeng/kafscope/backend/internal/cluster"
 	"github.com/MengseuThoeng/kafscope/backend/internal/kafka"
 	"github.com/MengseuThoeng/kafscope/backend/internal/service"
@@ -142,6 +143,8 @@ func toStatus(s kafka.Status) statusResponse {
 }
 
 func clusterRoutes(r chi.Router, s *service.Clusters) {
+	// Whoever edits a connection decides where its password is sent.
+	admin := r.With(allow(account.Admin))
 	r.Get("/", handle(http.StatusOK, func(r *http.Request) (any, error) {
 		list, err := s.List(r.Context())
 		out := make([]clusterResponse, len(list))
@@ -150,7 +153,7 @@ func clusterRoutes(r chi.Router, s *service.Clusters) {
 		}
 		return out, err
 	}))
-	r.Post("/", handle(http.StatusCreated, func(r *http.Request) (any, error) {
+	admin.Post("/", handle(http.StatusCreated, func(r *http.Request) (any, error) {
 		var req clusterRequest
 		if err := readJSON(r, &req); err != nil {
 			return nil, err
@@ -158,7 +161,7 @@ func clusterRoutes(r chi.Router, s *service.Clusters) {
 		c, err := s.Create(r.Context(), req.input())
 		return toResponse(c), err
 	}))
-	r.Post("/test", handle(http.StatusOK, func(r *http.Request) (any, error) {
+	admin.Post("/test", handle(http.StatusOK, func(r *http.Request) (any, error) {
 		var req testRequest
 		if err := readJSON(r, &req); err != nil {
 			return nil, err
@@ -170,7 +173,7 @@ func clusterRoutes(r chi.Router, s *service.Clusters) {
 		c, err := s.Get(r.Context(), chi.URLParam(r, "id"))
 		return toResponse(c), err
 	}))
-	r.Put("/{id}", handle(http.StatusOK, func(r *http.Request) (any, error) {
+	admin.Put("/{id}", handle(http.StatusOK, func(r *http.Request) (any, error) {
 		var req clusterRequest
 		if err := readJSON(r, &req); err != nil {
 			return nil, err
@@ -178,7 +181,7 @@ func clusterRoutes(r chi.Router, s *service.Clusters) {
 		c, err := s.Update(r.Context(), chi.URLParam(r, "id"), req.input())
 		return toResponse(c), err
 	}))
-	r.Delete("/{id}", handle(http.StatusNoContent, func(r *http.Request) (any, error) {
+	admin.Delete("/{id}", handle(http.StatusNoContent, func(r *http.Request) (any, error) {
 		return nil, s.Delete(r.Context(), chi.URLParam(r, "id"))
 	}))
 	r.Get("/{id}/status", handle(http.StatusOK, func(r *http.Request) (any, error) {

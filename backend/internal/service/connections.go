@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/MengseuThoeng/kafscope/backend/internal/account"
 	"github.com/MengseuThoeng/kafscope/backend/internal/cluster"
 	"github.com/MengseuThoeng/kafscope/backend/internal/kafka"
 )
@@ -70,13 +71,16 @@ func (s *Connections) explain(ctx context.Context, c cluster.Cluster, err error)
 }
 
 // write is the only way to change a cluster, so that read-only mode can't be
-// missed. It also clears cached state.
-func (s *Connections) write(ctx context.Context, id string, f func(context.Context, *kafka.Client) error) error {
+// missed. It also clears cached state and writes e to the audit log, whose
+// Details f may still fill in.
+func (s *Connections) write(ctx context.Context, id string, e *account.Event, f func(context.Context, *kafka.Client) error) error {
 	cl, c, err := s.client(ctx, id)
 	if err != nil {
 		return err
 	}
+	e.ClusterID, e.ClusterName = c.ID, c.Name
 	if err := writable(c); err != nil {
+		s.clusters.audit.record(ctx, *e, err)
 		return err
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, writeTimeout)
@@ -84,7 +88,9 @@ func (s *Connections) write(ctx context.Context, id string, f func(context.Conte
 	err = f(reqCtx, cl)
 	// Even a failed change may have done something.
 	s.snapshots.drop(id)
-	return s.explain(ctx, c, err)
+	err = s.explain(ctx, c, err)
+	s.clusters.audit.record(ctx, *e, err)
+	return err
 }
 
 func writable(c cluster.Cluster) error {
