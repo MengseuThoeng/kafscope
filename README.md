@@ -14,6 +14,7 @@ Kafscope — a UI for Apache Kafka. Open source, one small binary, and built to 
 - **Dead letters**: see why messages failed, and send them back to their topic after a preview.
 - **Kafka Connect**: see connectors and their tasks, read why one failed, and restart, pause, resume or stop it.
 - **Consumer groups**: lag by partition, members, and resetting offsets with a preview of every change.
+- **Lag history and alerts**: a chart of how far behind each group is, and a message in Slack, Discord or your own service when it is too far behind.
 - **Send messages** with a key, headers and a chosen partition, or copy an existing message into a new one.
 - **Login and roles**: give each person an account as viewer, editor or admin, and see who changed what in the audit log.
 
@@ -102,6 +103,40 @@ Once the cause is fixed, select the messages and choose **Send back**:
 
 You can send back up to 1,000 messages at once.
 
+## Lag history and alerts
+
+Kafscope reads the lag of all consumer groups once a minute while it runs, also when nobody has it open. The page of a group shows it as a chart.
+
+- Each minute is kept for a day, and the highest value of every ten minutes for a week. `KAFSCOPE_LAG_DAYS` changes the week, and 0 turns off recording and alerts.
+- A gap in the chart means that the lag was unknown, for example because Kafka or Kafscope was down.
+- With more than 5,000 groups and topics in a cluster, some of them get no history. Alerts still cover all groups.
+
+Under **Alerts**, set how many messages a group may be behind, and for how long. `*` in the group name stands for any text, so `billing-*` covers several groups and `*` covers all.
+
+An admin can have alerts sent to a webhook, when they start and when they end. It works with Slack, Mattermost, Google Chat and Discord, or sends JSON to your own service:
+
+```json
+{
+  "source": "kafscope",
+  "text": "Alert: billing on Production is 12,345 messages behind. The limit is 1,000 for 5 minutes.",
+  "alerts": [
+    {
+      "status": "firing",
+      "cluster": "Production",
+      "group": "billing",
+      "lag": 12345,
+      "peak": 12345,
+      "limit": 1000,
+      "minutes": 5,
+      "startedAt": "2026-12-25T10:00:00Z",
+      "endedAt": null
+    }
+  ]
+}
+```
+
+`status` is `firing` or `resolved`. If the webhook can't be reached, Kafscope tries again every minute for an hour. It can't tell you when it is down itself, or when it can't reach Kafka: the Alerts page shows the second, but sends no message.
+
 ## Kafka Connect
 
 Add the address of a Kafka Connect worker to a cluster, and its connectors show up under **Connect**. A cluster can have several, and one that is down does not hide the others.
@@ -119,8 +154,8 @@ Login is off at first, and everyone who can open Kafscope can do everything. Tur
 | Role | Can |
 |---|---|
 | Viewer | See everything in all clusters, including messages, and export them |
-| Editor | Also send messages, and change topics, consumer groups and connectors |
-| Admin | Also manage cluster connections and users, and read the audit log |
+| Editor | Also send messages, and change topics, consumer groups, connectors and alerts |
+| Admin | Also manage cluster connections, users and notifications, and read the audit log |
 
 The server checks the role on every request. A read-only cluster refuses changes from everyone, also from admins. Roles count for all clusters: you can't give someone access to only one yet.
 
@@ -184,11 +219,12 @@ The API only answers to `localhost` and IP addresses, which stops other websites
 | Variable | Default | Meaning |
 |---|---|---|
 | `KAFSCOPE_ADDR` | `127.0.0.1:8080` (`0.0.0.0:8080` in the image) | Address the server listens on |
-| `KAFSCOPE_DATA_DIR` | `kafscope` in your user config folder (`/data` in the image) | Where saved clusters, users and the audit log are kept |
+| `KAFSCOPE_DATA_DIR` | `kafscope` in your user config folder (`/data` in the image) | Where saved clusters, users, the audit log and the lag history are kept |
 | `KAFSCOPE_SECRET_KEY` | A generated key file | Encrypts saved passwords, 16 characters or more |
 | `KAFSCOPE_ALLOWED_HOSTS` | None | Extra host names for the UI, separated by commas |
 | `KAFSCOPE_ADMIN_USERNAME`, `KAFSCOPE_ADMIN_PASSWORD` | None | Turn on login with this admin, if there are no users yet |
 | `KAFSCOPE_AUDIT_DAYS` | `365` | How many days the audit log goes back |
+| `KAFSCOPE_LAG_DAYS` | `7` | How many days the lag history goes back, up to 365. 0 turns off history and alerts |
 | `KAFSCOPE_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 
 ## Develop
@@ -200,7 +236,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, the checks and how release
 | Keys | Action |
 |---|---|
 | `/` or `Ctrl K` | Search |
-| `g` then `b`, `t`, `c` or `m` | Go to brokers, topics, consumers or messages |
+| `g` then `b`, `t`, `c`, `a`, `m` or `k` | Go to brokers, topics, consumers, alerts, messages or Connect |
 | `j` and `k` | Next and previous message in the message panel |
 | `Ctrl Enter` | Send, in the send message dialog |
 

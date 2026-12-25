@@ -43,6 +43,9 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - Dead letters: `internal/kafka/failure.go` knows the failure headers of each framework, and sets `Message.Failure`. `ReadAt` reads the selected messages by position (at most 1,000 and 50 MB), so their bytes never pass through the browser. `planResend` in `internal/service/resend.go` is shared by the preview and the sending.
 - Kafka refuses a whole batch for one bad message, so `ProduceAll` sends refused ones again alone.
 - `learnPartitions` refreshes the producer when a topic got more partitions. Without it, keys would go to the wrong partition for minutes.
+- `service.Monitor` runs in the background, without a user. Every minute it reads the groups of all clusters, saves their lag (`internal/store/lag.go`) and checks the alert rules (`alerts.go`). Unknown lag is not recorded, and neither starts nor ends an alert.
+- An alert is stored, with whether people were told about its start and end, so a restart sends nothing twice. `internal/alert` sends webhooks. Their address is a secret: never put it in a response, log or error.
+- The lag chart (`lag-chart.tsx`) is plain SVG. Its line uses the `chart` color token, because the yellow means a warning.
 - Login is off until the first user exists, and everyone acts as an admin until then. `internal/api/auth.go` checks sessions and roles: every request that is not a GET needs an editor, and connections, users and the audit log need an admin. `TestEveryRouteNeedsItsRole` lists each route with its role, so add new ones there.
 - `service.Audit` records changes. `Connections.write` takes the event, and `f` may fill in its details. Never put message contents or secrets in it. The names of actions are in `audit-page.tsx`.
 - `service.WithActor` puts the user into the context. Live views check the session again every 15 seconds.
@@ -114,5 +117,6 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] Release 0.4
 - [x] 15 Login, roles and the audit log
 - [x] Release 0.5
+- [x] 16 Lag history and alerts
 
-Later, keep the design open for: lag history and alerts (next), ACLs, share groups, roles per cluster, single sign-on.
+Later, keep the design open for: ACLs (next), share groups, roles per cluster, single sign-on.

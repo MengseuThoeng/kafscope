@@ -2,6 +2,12 @@
 
 Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
 
+## Unreleased
+
+- **Lag history**: Kafscope records the lag of all consumer groups every minute, and shows it as a chart on the page of a group. It goes back a week, or as long as `KAFSCOPE_LAG_DAYS` says. This means that Kafscope now talks to your clusters also while nobody has it open. Set it to 0 to turn that off.
+- **Alerts**: set how far a consumer group may fall behind, and for how long. Alerts show up in Kafscope, and can be sent to Slack, Mattermost, Google Chat, Discord or your own service.
+- The database gets new tables on the first start. Version 0.5 can't be used with it anymore, so copy the data folder first if you may want to go back.
+
 ## 0.5.0 - 2026-12-25
 
 - **Login and roles**: give each person an account as viewer, editor or admin. Login stays off until you set it up in the UI, or with `KAFSCOPE_ADMIN_USERNAME` and `KAFSCOPE_ADMIN_PASSWORD`, so an update changes nothing by itself.
