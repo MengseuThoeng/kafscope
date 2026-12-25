@@ -1,5 +1,5 @@
-// Package store keeps saved clusters, users and the audit log in SQLite. Cluster
-// passwords and private keys are encrypted before they are written, and users'
+// Package store keeps saved clusters, users, the audit log and consumer lag in
+// SQLite. Cluster passwords, private keys and the webhook are encrypted before they are written, and users'
 // passwords and session tokens are only kept as hashes.
 package store
 
@@ -61,6 +61,48 @@ var migrations = []string{
 		error        TEXT NOT NULL
 	) STRICT;
 	CREATE INDEX audit_at ON audit (at)`,
+	// Times in lag are minutes since 1970.
+	`CREATE TABLE lag_series (
+		id         INTEGER PRIMARY KEY,
+		cluster_id TEXT NOT NULL,
+		group_name TEXT NOT NULL,
+		topic      TEXT NOT NULL,
+		UNIQUE (cluster_id, group_name, topic)
+	) STRICT;
+	CREATE TABLE lag (
+		series_id INTEGER NOT NULL REFERENCES lag_series (id) ON DELETE CASCADE,
+		step      INTEGER NOT NULL,
+		at        INTEGER NOT NULL,
+		lag       INTEGER NOT NULL,
+		PRIMARY KEY (series_id, step, at)
+	) STRICT, WITHOUT ROWID;
+	CREATE TABLE alert_rules (
+		id         TEXT PRIMARY KEY,
+		cluster_id TEXT NOT NULL,
+		group_name TEXT NOT NULL,
+		lag        INTEGER NOT NULL,
+		minutes    INTEGER NOT NULL
+	) STRICT;
+	CREATE INDEX alert_rules_cluster ON alert_rules (cluster_id);
+	CREATE TABLE alerts (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		rule_id    TEXT NOT NULL REFERENCES alert_rules (id) ON DELETE CASCADE,
+		group_name TEXT NOT NULL,
+		max_lag    INTEGER NOT NULL,
+		minutes    INTEGER NOT NULL,
+		lag        INTEGER NOT NULL,
+		peak       INTEGER NOT NULL,
+		started_at INTEGER NOT NULL,
+		ended_at   INTEGER,
+		told       INTEGER NOT NULL DEFAULT 0,
+		told_end   INTEGER NOT NULL DEFAULT 0
+	) STRICT;
+	CREATE INDEX alerts_rule ON alerts (rule_id);
+	CREATE UNIQUE INDEX alerts_firing ON alerts (rule_id, group_name) WHERE ended_at IS NULL;
+	CREATE TABLE settings (
+		name  TEXT PRIMARY KEY,
+		value BLOB NOT NULL
+	) STRICT`,
 }
 
 type Store struct {
