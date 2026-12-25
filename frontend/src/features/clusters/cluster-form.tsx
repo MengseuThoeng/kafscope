@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { FormDialog } from '@/components/ui/dialog'
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/field'
+import { useCan } from '@/features/auth/api'
 import { ApiError } from '@/lib/api'
 import { plural } from '@/lib/format'
 import {
@@ -92,7 +93,8 @@ export function ClusterDialog() {
   const navigate = useNavigate()
   const { data: clusters } = useQuery(clustersQuery)
   const cluster = clusters?.find((c) => c.id === clusterId)
-  const editable = !clusterId || (cluster && !cluster.managed)
+  const admin = useCan('admin')
+  const editable = admin && (!clusterId || (cluster && !cluster.managed))
 
   useEffect(() => {
     if (clusters && !editable) void navigate('/clusters', { replace: true })

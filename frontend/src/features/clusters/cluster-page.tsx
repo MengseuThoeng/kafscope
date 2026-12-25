@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router'
 import { EmptyState, Page } from '@/components/page'
 import { QueryError } from '@/components/query-error'
 import { Button } from '@/components/ui/button'
+import { useCan } from '@/features/auth/api'
 import { clustersQuery, statusQuery, type Cluster, type ClusterStatus } from './api'
 import { ReadOnlyBadge } from './cluster-label'
 import { clusterPath, rememberCluster } from './current-cluster'
@@ -24,6 +25,7 @@ export function ClusterPage({ title, parent, actions, children }: Props) {
   const cluster = clusters.data?.find((c) => c.id === clusterId)
   const status = useQuery({ ...statusQuery(clusterId), enabled: !!cluster })
   const known = !!cluster
+  const admin = useCan('admin')
 
   useEffect(() => {
     if (known) rememberCluster(clusterId)
@@ -43,7 +45,7 @@ export function ClusterPage({ title, parent, actions, children }: Props) {
           title="This cluster does not exist"
           action={
             <Button asChild>
-              <Link to="/clusters">Manage clusters</Link>
+              <Link to="/clusters">All clusters</Link>
             </Button>
           }
         >
@@ -63,6 +65,7 @@ export function ClusterPage({ title, parent, actions, children }: Props) {
           title={`Can't connect to ${cluster.name}`}
           query={status}
           actions={
+            admin &&
             !cluster.managed && (
               <Button asChild variant="outline">
                 <Link to={`/clusters/${encodeURIComponent(cluster.id)}/edit`}>Edit connection</Link>

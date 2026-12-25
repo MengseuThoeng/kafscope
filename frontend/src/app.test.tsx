@@ -46,7 +46,7 @@ test('starts on the cluster list when there are no clusters', async () => {
 test('says when the server is down', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('down'))))
   open('/clusters')
-  await screen.findByText('Server not reachable')
+  await screen.findByText("Can't reach the Kafscope server. Check that it is running.")
 })
 
 test('g then t goes to topics of the same cluster', async () => {
@@ -92,7 +92,7 @@ test('typing in search does not trigger page shortcuts', async () => {
 
 test('the theme button switches and remembers the mode', async () => {
   open()
-  await userEvent.click(screen.getByRole('button', { name: 'Switch to light mode' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Switch to light mode' }))
   expect(document.documentElement.classList.contains('dark')).toBe(false)
   expect(localStorage.getItem('kafscope-theme')).toBe('light')
   screen.getByRole('button', { name: 'Switch to dark mode' })

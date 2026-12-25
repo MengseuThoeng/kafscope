@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { DropdownMenu } from 'radix-ui'
 import { useLocation, useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
+import { useCan } from '@/features/auth/api'
 import { clustersQuery } from './api'
 import { ClusterMark } from './cluster-label'
 import { clusterPath, useCurrentCluster } from './current-cluster'
@@ -14,6 +15,7 @@ export function ClusterSwitcher() {
   const { data: clusters = [], isPending } = useQuery(clustersQuery)
   const current = useCurrentCluster()
   const navigate = useNavigate()
+  const admin = useCan('admin')
   const { pathname } = useLocation()
 
   // Stay on the same kind of page, but not on one topic or group, which the
@@ -59,13 +61,15 @@ export function ClusterSwitcher() {
             </DropdownMenu.Item>
           ))}
           {clusters.length > 0 && <DropdownMenu.Separator className="my-1 h-px bg-border" />}
-          <DropdownMenu.Item className={itemClass} onSelect={() => void navigate('/clusters/new')}>
-            <Plus />
-            Add cluster
-          </DropdownMenu.Item>
+          {admin && (
+            <DropdownMenu.Item className={itemClass} onSelect={() => void navigate('/clusters/new')}>
+              <Plus />
+              Add cluster
+            </DropdownMenu.Item>
+          )}
           <DropdownMenu.Item className={itemClass} onSelect={() => void navigate('/clusters')}>
             <Settings2 />
-            Manage clusters
+            {admin ? 'Manage clusters' : 'All clusters'}
           </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

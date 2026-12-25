@@ -1,4 +1,4 @@
-import { ApiError } from './api'
+import { ApiError, toError } from './api'
 
 export interface ServerEvent {
   id?: string
@@ -30,13 +30,7 @@ export async function readEvents(path: string, { signal, lastEventId, onEvent }:
     throw new ApiError("Can't reach the Kafscope server. Check that it is running.", 'unreachable', 0)
   }
   if (!res.ok || !res.body) {
-    const data = await res.json().catch(() => null)
-    throw new ApiError(
-      data?.error?.message ?? `The Kafscope server sent an unexpected response (${res.status}).`,
-      data?.error?.code ?? 'unexpected_response',
-      res.status,
-      data?.error?.field,
-    )
+    throw toError(res, await res.json().catch(() => null))
   }
 
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()

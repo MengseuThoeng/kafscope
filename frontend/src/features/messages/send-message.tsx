@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { FormDialog } from '@/components/ui/dialog'
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/field'
+import { useCanChange } from '@/features/auth/api'
 import type { Cluster } from '@/features/clusters/api'
 import { CurrentCluster } from '@/features/clusters/cluster-label'
 import { clusterPath } from '@/features/clusters/current-cluster'
@@ -19,8 +20,9 @@ type Format = 'text' | 'json' | 'base64'
 /** Opens the send dialog. Shows nothing where Kafscope can't write. */
 export function SendMessageButton({ cluster, topic, variant }: { cluster: Cluster; topic: string; variant?: 'outline' }) {
   const [open, setOpen] = useState(false)
+  const canChange = useCanChange(cluster)
   const details = useQuery({ ...topicQuery(cluster.id, topic), refetchInterval: false })
-  if (cluster.readOnly || !details.data || details.data.internal) return null
+  if (!canChange || !details.data || details.data.internal) return null
   return (
     <>
       <Button variant={variant} className="max-sm:w-8 max-sm:px-0" onClick={() => setOpen(true)}>

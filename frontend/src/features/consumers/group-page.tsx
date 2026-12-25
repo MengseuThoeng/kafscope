@@ -7,6 +7,7 @@ import { Tab, Tabs } from '@/components/tabs'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { Table } from '@/components/ui/table'
+import { useCanChange } from '@/features/auth/api'
 import type { Cluster } from '@/features/clusters/api'
 import { CurrentCluster } from '@/features/clusters/cluster-label'
 import { ClusterPage } from '@/features/clusters/cluster-page'
@@ -29,6 +30,7 @@ export function GroupPage() {
 
 function GroupView({ cluster, name }: { cluster: Cluster; name: string }) {
   const [params] = useSearchParams()
+  const allowed = useCanChange(cluster)
   const membersTab = params.get('tab') === 'members'
   const group = useQuery(groupQuery(cluster.id, name))
   const [dialog, setDialog] = useState<'reset' | 'delete'>()
@@ -82,7 +84,7 @@ function GroupView({ cluster, name }: { cluster: Cluster; name: string }) {
           </Fact>
           <Fact label="Protocol">{protocol(g)}</Fact>
         </Facts>
-        {cluster.readOnly ? null : canChange(g) ? (
+        {!allowed ? null : canChange(g) ? (
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => setDialog('reset')}>
               Reset offsets

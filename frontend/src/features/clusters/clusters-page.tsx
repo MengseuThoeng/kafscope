@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/field'
 import { StatusDot } from '@/components/ui/status-dot'
 import { Table } from '@/components/ui/table'
 import { plural } from '@/lib/format'
+import { useCan } from '@/features/auth/api'
 import { clustersQuery, statusQuery, useRemoveCluster, type Cluster } from './api'
 import { ClusterMark, ReadOnlyBadge } from './cluster-label'
 import { clusterPath } from './current-cluster'
@@ -20,12 +21,13 @@ export function ClustersPage() {
   const clusters = query.data
   const [search, setSearch] = useState('')
   const [removing, setRemoving] = useState<Cluster>()
+  const admin = useCan('admin')
 
   const text = search.trim().toLowerCase()
   const shown = clusters?.filter((c) =>
     [c.name, ...c.bootstrapServers].some((value) => value.toLowerCase().includes(text)),
   )
-  const addButton = (
+  const addButton = admin && (
     <Button asChild>
       <Link to="/clusters/new">
         <Plus />
@@ -39,8 +41,10 @@ export function ClustersPage() {
       {!clusters && query.isError ? (
         <QueryError title="Can't load clusters" query={query} />
       ) : clusters?.length === 0 ? (
-        <EmptyState title="Connect your first cluster" action={addButton}>
-          Add the address of a Kafka cluster to browse its topics, messages and consumer groups.
+        <EmptyState title={admin ? 'Connect your first cluster' : 'There are no clusters yet'} action={addButton}>
+          {admin
+            ? 'Add the address of a Kafka cluster to browse its topics, messages and consumer groups.'
+            : 'Ask an admin to add a Kafka cluster.'}
         </EmptyState>
       ) : shown ? (
         <>
@@ -90,6 +94,7 @@ function security({ tls, sasl }: Cluster) {
 }
 
 function ClusterRow({ cluster: c, onRemove }: { cluster: Cluster; onRemove: () => void }) {
+  const admin = useCan('admin')
   return (
     <LinkRow to={clusterPath(c.id, 'brokers')}>
       <td>
@@ -111,7 +116,7 @@ function ClusterRow({ cluster: c, onRemove }: { cluster: Cluster; onRemove: () =
       <td className="w-0 whitespace-nowrap">
         {c.managed ? (
           <span className="text-xs text-muted-foreground">Set by environment</span>
-        ) : (
+        ) : !admin ? null : (
           <div className="-my-1.5 flex justify-end">
             <Button asChild variant="ghost" size="icon">
               <Link to={`/clusters/${encodeURIComponent(c.id)}/edit`} aria-label={`Edit ${c.name}`}>

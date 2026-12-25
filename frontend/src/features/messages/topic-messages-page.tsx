@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { QueryError } from '@/components/query-error'
 import { Tab, Tabs } from '@/components/tabs'
 import { Button } from '@/components/ui/button'
+import { useCanChange } from '@/features/auth/api'
 import type { Cluster } from '@/features/clusters/api'
 import { ClusterPage } from '@/features/clusters/cluster-page'
 import { clusterPath } from '@/features/clusters/current-cluster'
@@ -45,7 +46,8 @@ function Messages({ cluster, topic }: { cluster: Cluster; topic: string }) {
   const details = useQuery({ ...topicQuery(cluster.id, topic), refetchInterval: false })
   // Kept here, not in the panel: a busy live view drops old messages, which closes their panel.
   const [copied, setCopied] = useState<Message>()
-  const writable = !cluster.readOnly && details.data && !details.data.internal
+  const canChange = useCanChange(cluster)
+  const writable = canChange && details.data && !details.data.internal
   const view = { clusterId: cluster.id, topic, onCopy: writable ? setCopied : undefined }
   return (
     <>

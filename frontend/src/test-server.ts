@@ -183,6 +183,7 @@ export function startServer(clusters: Cluster[], replies: Record<string, Reply> 
       const reply = replies[route]
       if (reply?.status === 204) return new Response(null, { status: 204 })
       if (reply) return Response.json(reply.body, { status: reply.status })
+      if (route === 'GET /session') return Response.json({ login: false, user: null })
       if (route === 'GET /health') return Response.json({ status: 'ok', version: 'v1' })
       if (route === 'GET /clusters') return Response.json(clusters)
       if (route.endsWith('/status') || route === 'POST /clusters/test') {

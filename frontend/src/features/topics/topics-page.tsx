@@ -8,6 +8,7 @@ import { QueryError } from '@/components/query-error'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/field'
 import { Table } from '@/components/ui/table'
+import { useCan, useCanChange } from '@/features/auth/api'
 import type { Cluster } from '@/features/clusters/api'
 import { ClusterPage } from '@/features/clusters/cluster-page'
 import { clusterPath } from '@/features/clusters/current-cluster'
@@ -18,10 +19,12 @@ import { TopicState } from './topic-state'
 
 export function TopicsPage() {
   const [creating, setCreating] = useState(false)
+  const editor = useCan('editor')
   return (
     <ClusterPage
       title="Topics"
       actions={(cluster) =>
+        editor &&
         !cluster.readOnly && (
           <Button onClick={() => setCreating(true)}>
             <Plus />
@@ -50,6 +53,7 @@ interface ListProps {
 
 export function TopicList({ cluster, linkTo }: ListProps) {
   const [params, change] = useListParams()
+  const canChange = useCanChange(cluster)
   const search = params.get('search') ?? ''
   const sort = params.get('sort') ?? 'name'
   const internal = params.get('internal') === 'true'
@@ -85,7 +89,7 @@ export function TopicList({ cluster, linkTo }: ListProps) {
         <p className="text-muted-foreground">No topic matches that search.</p>
       ) : (
         <EmptyState title="This cluster has no topics yet">
-          {cluster.readOnly || linkTo !== 'topics' ? 'Topics show up here once they exist.' : 'Create one to start sending messages.'}
+          {!canChange || linkTo !== 'topics' ? 'Topics show up here once they exist.' : 'Create one to start sending messages.'}
         </EmptyState>
       )}
     </>

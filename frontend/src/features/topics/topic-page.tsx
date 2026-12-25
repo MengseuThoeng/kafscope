@@ -10,6 +10,7 @@ import { StatusDot } from '@/components/ui/status-dot'
 import { Tab, Tabs } from '@/components/tabs'
 import { Table } from '@/components/ui/table'
 import type { Config } from '@/features/brokers/api'
+import { useCanChange } from '@/features/auth/api'
 import type { Cluster } from '@/features/clusters/api'
 import { CurrentCluster } from '@/features/clusters/cluster-label'
 import { ClusterPage } from '@/features/clusters/cluster-page'
@@ -59,6 +60,7 @@ function TopicView({ cluster, name }: { cluster: Cluster; name: string }) {
   const topic = useQuery(topicQuery(cluster.id, name))
   const [dialog, setDialog] = useState<'partitions' | 'purge' | 'delete'>()
   const [removed, setRemoved] = useState<number>()
+  const canChange = useCanChange(cluster)
 
   if (topic.isError) {
     return (
@@ -97,7 +99,7 @@ function TopicView({ cluster, name }: { cluster: Cluster; name: string }) {
         </Facts>
         {t.internal ? (
           <p className="text-xs text-muted-foreground">Internal topic, used by Kafka itself</p>
-        ) : cluster.readOnly ? null : (
+        ) : !canChange ? null : (
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setDialog('partitions')}>
               Add partitions
@@ -123,7 +125,7 @@ function TopicView({ cluster, name }: { cluster: Cluster; name: string }) {
         <Tab to="?tab=settings" label="Settings" active={tab === 'settings'} />
       </Tabs>
       {tab === 'settings' ? (
-        <Settings cluster={cluster} name={name} editable={!cluster.readOnly && !t.internal} />
+        <Settings cluster={cluster} name={name} editable={canChange && !t.internal} />
       ) : tab === 'consumers' ? (
         <TopicGroups cluster={cluster} topic={name} />
       ) : (

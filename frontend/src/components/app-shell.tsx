@@ -1,6 +1,7 @@
 import { MoonStar, Search, Sun } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
+import { AccountMenu } from '@/features/auth/account-menu'
 import { ClusterStrip } from '@/features/clusters/cluster-label'
 import { ClusterSwitcher } from '@/features/clusters/cluster-switcher'
 import { clusterPath, useCurrentCluster } from '@/features/clusters/current-cluster'
@@ -40,15 +41,17 @@ export function AppShell() {
         <div className="flex items-center gap-2 px-1.5">
           <Logo className="size-5" />
           <span className="text-base font-semibold tracking-tight">Kafscope</span>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="ml-auto"
-            onClick={toggleTheme}
-            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-          >
-            {theme === 'dark' ? <Sun /> : <MoonStar />}
-          </Button>
+          <div className="ml-auto flex">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            >
+              {theme === 'dark' ? <Sun /> : <MoonStar />}
+            </Button>
+            <AccountMenu />
+          </div>
         </div>
 
         <div className="flex gap-2 md:flex-col">

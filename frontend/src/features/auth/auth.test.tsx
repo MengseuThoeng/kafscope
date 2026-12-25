@@ -1,0 +1,148 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { afterEach, expect, test, vi } from 'vitest'
+import { App } from '@/app'
+import { cluster, startServer } from '@/test-server'
+import type { Role } from './api'
+
+afterEach(() => vi.unstubAllGlobals())
+
+const as = (role: Role) => ({ 'GET /session': { body: { login: true, user: { id: 'u1', name: 'ann', role } } } })
+const signedOut = { 'GET /session': { body: { login: true, user: null } } }
+const open = (at: string) =>
+  render(
+    <MemoryRouter initialEntries={[at]}>
+      <App />
+    </MemoryRouter>,
+  )
+
+test('asks to sign in, and then opens the page from the address', async () => {
+  const user = userEvent.setup()
+  const replies: Parameters<typeof startServer>[1] = {
+    ...signedOut,
+    'POST /session': { status: 403, body: { error: { code: 'wrong_login', message: 'The username or password is wrong.' } } },
+  }
+  const requests = startServer([cluster()], replies)
+  open('/c/c1/topics')
+  await user.type(await screen.findByLabelText('Username'), 'ann')
+  await user.type(screen.getByLabelText('Password'), 'wrong{Enter}')
+  await screen.findByText('The username or password is wrong.')
+  expect(requests.some((r) => r.route.includes('/clusters'))).toBe(false)
+
+  replies['POST /session'] = as('admin')['GET /session']
+  await user.type(screen.getByLabelText('Password'), 'right{Enter}')
+  await screen.findByRole('heading', { level: 1, name: 'Topics' })
+  await screen.findByRole('button', { name: 'Account: ann' })
+})
+
+test('goes back to signing in when the session ends', async () => {
+  startServer([cluster()], {
+    ...as('admin'),
+    'GET /clusters': { status: 401, body: { error: { code: 'signed_out', message: 'Sign in to continue.' } } },
+  })
+  open('/clusters')
+  await screen.findByRole('heading', { name: 'Sign in to Kafscope' })
+})
+
+test('sets up login with the first admin', async () => {
+  const user = userEvent.setup()
+  const requests = startServer([cluster()], {
+    'POST /setup': as('admin')['GET /session'],
+    'GET /users': { body: [{ id: 'u1', name: 'ann', role: 'admin', lastSeen: null }] },
+  })
+  open('/clusters')
+  await user.click(await screen.findByRole('button', { name: 'Login and audit log' }))
+  await user.click(await screen.findByRole('menuitem', { name: 'Set up login' }))
+  await user.type(await screen.findByLabelText('Username'), 'ann')
+  await user.type(screen.getByLabelText('New password'), 'long enough password')
+  await user.type(screen.getByLabelText('Repeat the new password'), 'something else')
+  await user.click(screen.getByRole('button', { name: 'Turn on login' }))
+  screen.getByText('This is not the same password.')
+  expect(requests.some((r) => r.route === 'POST /setup')).toBe(false)
+  await user.clear(screen.getByLabelText('Repeat the new password'))
+  await user.type(screen.getByLabelText('Repeat the new password'), 'long enough password{Enter}')
+  await screen.findByRole('heading', { level: 1, name: 'Users' })
+  expect(requests.find((r) => r.route === 'POST /setup')!.body).toEqual({ username: 'ann', password: 'long enough password' })
+})
+
+test('viewers see no actions, and admin pages stay closed', async () => {
+  startServer([cluster()], as('viewer'))
+  const { unmount } = open('/c/c1/topics/orders')
+  await screen.findByRole('link', { name: 'Settings' })
+  expect(screen.queryByRole('button', { name: /Purge|Delete|Add partitions|Send/ })).toBeNull()
+  unmount()
+
+  const second = open('/clusters')
+  await screen.findByRole('link', { name: 'Local' })
+  expect(screen.queryByRole('link', { name: 'Add cluster' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Edit Local' })).toBeNull()
+  second.unmount()
+
+  open('/audit')
+  await screen.findByText('Only admins can open this page')
+})
+
+test('editors change topics but not connections', async () => {
+  startServer([cluster()], as('editor'))
+  const { unmount } = open('/c/c1/topics/orders')
+  await screen.findByRole('button', { name: 'Purge messages' })
+  unmount()
+  open('/clusters')
+  await screen.findByRole('link', { name: 'Local' })
+  expect(screen.queryByRole('link', { name: 'Edit Local' })).toBeNull()
+})
+
+test('adds and edits users', async () => {
+  const user = userEvent.setup()
+  const requests = startServer([cluster()], {
+    ...as('admin'),
+    'GET /users': {
+      body: [
+        { id: 'u1', name: 'ann', role: 'admin', lastSeen: '2026-12-25T10:00:00Z' },
+        { id: 'u2', name: 'bob', role: 'viewer', lastSeen: null },
+      ],
+    },
+    'POST /users': { status: 400, body: { error: { code: 'invalid_input', message: 'Enter a username.', field: 'username' } } },
+    'PATCH /users/u2': { body: {} },
+    'DELETE /users/u2': { status: 204 },
+  })
+  open('/users')
+  await user.click(await screen.findByRole('button', { name: 'Edit bob' }))
+  await user.selectOptions(screen.getByLabelText('Role'), 'editor')
+  await user.click(screen.getByRole('button', { name: 'Save changes' }))
+  await user.click(await screen.findByRole('button', { name: 'Add user' }))
+  const dialog = within(screen.getByRole('dialog'))
+  await user.click(dialog.getByRole('button', { name: 'Generate' }))
+  await user.click(dialog.getByRole('button', { name: 'Add user' }))
+  await dialog.findByText('Enter a username.')
+  expect(requests.find((r) => r.route === 'PATCH /users/u2')!.body).toEqual({ role: 'editor' })
+  expect(requests.find((r) => r.route === 'POST /users')!.body.password).toMatch(/^([a-z2-9]{5}-){3}[a-z2-9]{5}$/)
+  await user.click(dialog.getByRole('button', { name: 'Cancel' }))
+
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Remove ann' }).disabled).toBe(true)
+  await user.click(screen.getByRole('button', { name: 'Remove bob' }))
+  await user.click(screen.getByRole('button', { name: 'Remove user' }))
+  expect(requests.some((r) => r.route === 'DELETE /users/u2')).toBe(true)
+})
+
+test('shows the audit log in words', async () => {
+  startServer([cluster()], {
+    'GET /audit?page=1': {
+      body: {
+        total: 2,
+        page: 1,
+        pageSize: 50,
+        events: [
+          { id: 2, time: '2026-12-25T10:00:00Z', user: 'ann', action: 'topic.delete', cluster: 'Prod', target: 'orders', details: '', error: 'Prod is read-only.' },
+          { id: 1, time: '2026-12-25T09:00:00Z', user: '', action: 'topic.create', cluster: 'Local', target: 'a', details: '3 partitions', error: '' },
+        ],
+      },
+    },
+  })
+  open('/audit')
+  await screen.findByText('Delete topic')
+  screen.getByText('Failed: Prod is read-only.')
+  screen.getByText('Login off')
+  screen.getByText('2 entries')
+})

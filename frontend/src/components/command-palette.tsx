@@ -1,9 +1,10 @@
 import { Command } from 'cmdk'
 import { useQuery } from '@tanstack/react-query'
-import { Database, MoonStar, Plus, Search, Rows3, Settings2, Sun, Users } from 'lucide-react'
+import { Database, MoonStar, Plus, ScrollText, Search, Rows3, Settings2, Sun, UserCog, Users } from 'lucide-react'
 import { Dialog } from 'radix-ui'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
+import { useCan } from '@/features/auth/api'
 import { clustersQuery } from '@/features/clusters/api'
 import { ClusterMark } from '@/features/clusters/cluster-label'
 import { clusterPath, useCurrentCluster } from '@/features/clusters/current-cluster'
@@ -24,6 +25,7 @@ interface Props {
 export function CommandPalette({ open, onOpenChange }: Props) {
   const navigate = useNavigate()
   const theme = useTheme()
+  const admin = useCan('admin')
   const current = useCurrentCluster()
   const { data: clusters = [] } = useQuery(clustersQuery)
 
@@ -132,12 +134,24 @@ export function CommandPalette({ open, onOpenChange }: Props) {
                 ))}
               <Command.Item className={itemClass} onSelect={run(() => void navigate('/clusters'))}>
                 <Settings2 />
-                Manage clusters
+                {admin ? 'Manage clusters' : 'All clusters'}
               </Command.Item>
-              <Command.Item className={itemClass} onSelect={run(() => void navigate('/clusters/new'))}>
-                <Plus />
-                Add cluster
-              </Command.Item>
+              {admin && (
+                <>
+                  <Command.Item className={itemClass} onSelect={run(() => void navigate('/clusters/new'))}>
+                    <Plus />
+                    Add cluster
+                  </Command.Item>
+                  <Command.Item className={itemClass} keywords={['login', 'accounts']} onSelect={run(() => void navigate('/users'))}>
+                    <UserCog />
+                    Users
+                  </Command.Item>
+                  <Command.Item className={itemClass} keywords={['history']} onSelect={run(() => void navigate('/audit'))}>
+                    <ScrollText />
+                    Audit log
+                  </Command.Item>
+                </>
+              )}
               <Command.Item className={itemClass} keywords={['theme']} onSelect={run(toggleTheme)}>
                 {theme === 'dark' ? <Sun /> : <MoonStar />}
                 {theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}

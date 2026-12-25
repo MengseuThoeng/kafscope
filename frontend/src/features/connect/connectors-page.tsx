@@ -5,6 +5,7 @@ import { EmptyState } from '@/components/page'
 import { QueryError } from '@/components/query-error'
 import { Button } from '@/components/ui/button'
 import { Table } from '@/components/ui/table'
+import { useCan } from '@/features/auth/api'
 import type { Cluster } from '@/features/clusters/api'
 import { ClusterPage } from '@/features/clusters/cluster-page'
 import { clusterPath } from '@/features/clusters/current-cluster'
@@ -13,6 +14,7 @@ import { connectorsQuery, type Connector } from './api'
 import { ConnectorState, TaskSummary, shortClass } from './connector-state'
 
 export function ConnectorsPage() {
+  const admin = useCan('admin')
   return (
     <ClusterPage title="Connect">
       {(cluster, status) =>
@@ -22,6 +24,7 @@ export function ConnectorsPage() {
           <EmptyState
             title="This cluster has no Kafka Connect address"
             action={
+              admin &&
               !cluster.managed && (
                 <Button asChild>
                   <Link to={`/clusters/${encodeURIComponent(cluster.id)}/edit`}>Edit connection</Link>
@@ -29,7 +32,9 @@ export function ConnectorsPage() {
               )
             }
           >
-            {cluster.managed ? (
+            {!admin ? (
+              'An admin can add the address of a Kafka Connect worker to show its connectors here.'
+            ) : cluster.managed ? (
               <>
                 {cluster.name} is set by environment variables. Add{' '}
                 <span className="font-mono text-[13px] break-all">KAFSCOPE_CLUSTERS_0_CONNECT_0_URL</span> with the number

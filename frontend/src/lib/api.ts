@@ -14,6 +14,14 @@ export class ApiError extends Error {
   }
 }
 
+const signedOut = new Set<() => void>()
+
+/** Runs `f` when the server says that the session ended. Returns how to stop that. */
+export function onSignedOut(f: () => void) {
+  signedOut.add(f)
+  return () => void signedOut.delete(f)
+}
+
 interface Options {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   /** Sent as JSON. */
@@ -38,13 +46,16 @@ export async function request(path: string, { method = 'GET', body, signal }: Op
   return res
 }
 
-const toError = (res: Response, data: { error?: { message: string; code: string; field?: string } } | null) =>
-  new ApiError(
+/** `data` is the body of a failed response, or null if it was not JSON. */
+export function toError(res: Response, data: { error?: { message: string; code: string; field?: string } } | null) {
+  if (data?.error?.code === 'signed_out') signedOut.forEach((f) => f())
+  return new ApiError(
     data?.error?.message ?? `The Kafscope server sent an unexpected response (${res.status}).`,
     data?.error?.code ?? 'unexpected_response',
     res.status,
     data?.error?.field,
   )
+}
 
 export async function api<T>(path: string, options?: Options): Promise<T> {
   const res = await request(path, options)

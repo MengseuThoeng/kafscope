@@ -24,6 +24,7 @@ export function useListParams() {
 
 interface SearchFieldProps {
   label: string
+  placeholder?: string
   /** The search in the address. */
   value: string
   onSearch: (search: string) => void
@@ -33,7 +34,7 @@ interface SearchFieldProps {
  * The search of a list. It keeps the typed text itself and passes it on after a
  * short pause: the address updates too late to hold it, and fast typing would lose letters.
  */
-export function SearchField({ label, value, onSearch }: SearchFieldProps) {
+export function SearchField({ label, placeholder = 'Search by name', value, onSearch }: SearchFieldProps) {
   const [text, setText] = useState(value)
   const [sent, setSent] = useState(value)
   const [seen, setSeen] = useState(value)
@@ -62,7 +63,7 @@ export function SearchField({ label, value, onSearch }: SearchFieldProps) {
       data-page-search
       type="search"
       aria-label={label}
-      placeholder="Search by name"
+      placeholder={placeholder}
       className="max-w-xs"
       value={text}
       onChange={(e) => setText(e.target.value)}

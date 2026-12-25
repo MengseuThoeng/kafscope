@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/field'
 import { Table } from '@/components/ui/table'
+import { useCanChange } from '@/features/auth/api'
 import type { Cluster } from '@/features/clusters/api'
 import { CurrentCluster } from '@/features/clusters/cluster-label'
 import { ClusterPage } from '@/features/clusters/cluster-page'
@@ -49,6 +50,7 @@ const done: Record<Action, string> = {
 
 function ConnectorView({ cluster, connect, name }: { cluster: Cluster; connect: string; name: string }) {
   const [params] = useSearchParams()
+  const canChange = useCanChange(cluster)
   const settings = params.get('tab') === 'settings'
   const connector = useQuery(connectorQuery(cluster.id, connect, name))
   const change = useChangeConnector(cluster.id, connect, name)
@@ -113,7 +115,7 @@ function ConnectorView({ cluster, connect, name }: { cluster: Cluster; connect: 
             </Fact>
           )}
         </Facts>
-        {!cluster.readOnly && (
+        {canChange && (
           <div className="flex flex-wrap gap-2">
             {idle ? (
               <Button disabled={change.isPending} onClick={() => change.mutate('resume')}>
@@ -178,7 +180,7 @@ function ConnectorView({ cluster, connect, name }: { cluster: Cluster; connect: 
         <>
           <Tasks
             connector={c}
-            onRestart={cluster.readOnly || idle ? undefined : (id) => change.mutate(id)}
+            onRestart={!canChange || idle ? undefined : (id) => change.mutate(id)}
             busy={change.isPending}
           />
           <Topics clusterId={cluster.id} topics={c.topics} />
