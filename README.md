@@ -16,7 +16,7 @@ Kafscope — a UI for Apache Kafka. Open source, one small binary, and built to 
 - **Consumer groups**: lag by partition, members, and resetting offsets with a preview of every change.
 - **Lag history and alerts**: a chart of how far behind each group is, and a message in Slack, Discord or your own service when it is too far behind.
 - **Send messages** with a key, headers and a chosen partition, or copy an existing message into a new one.
-- **Login and roles**: give each person an account as viewer, editor or admin, and see who changed what in the audit log.
+- **Login and roles**: give each person an account as viewer, editor or admin, with another role on single clusters if you like, and see who changed what in the audit log.
 
 Everything is keyboard friendly: `/` searches, `g` then a letter changes page.
 
@@ -185,11 +185,16 @@ Login is off at first, and everyone who can open Kafscope can do everything. Tur
 
 | Role | Can |
 |---|---|
-| Viewer | See everything in all clusters, including messages, and export them |
+| No access | See nothing of the cluster, not even its name |
+| Viewer | See everything in the cluster, including messages, and export them |
 | Editor | Also send messages, and change topics, consumer groups, connectors and alerts |
 | Admin | Also manage cluster connections, users and notifications, and read the audit log |
 
-The server checks the role on every request. A read-only cluster refuses changes from everyone, also from admins. Roles count for all clusters: you can't give someone access to only one yet.
+The server checks the role on every request. A read-only cluster refuses changes from everyone, also from admins.
+
+A user can have another role on single clusters, for example editor on staging and viewer on production. Set this on the **Users** page. The user's main role counts for all other clusters, also for those that you add later. If someone should only see a few clusters, make **No access** their main role and give them a role on those few. Admins always manage everything.
+
+The roles belong to the cluster in Kafscope. If you rename one that is [set by environment variables](#connect-your-own-clusters), it counts as a new cluster, and the main role applies to it until you set the others again.
 
 To have login on from the first start, set `KAFSCOPE_ADMIN_USERNAME` and `KAFSCOPE_ADMIN_PASSWORD`. They create the first admin and are ignored once there is a user.
 

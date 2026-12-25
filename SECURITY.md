@@ -14,7 +14,7 @@ Please don't open a public issue for a security problem. Report it privately thr
 
 With login on:
 
-- **The server checks the role on every request.** Roles count for all clusters, so every viewer can read every message.
+- **The server checks the role on every request.** A user can have another role on single clusters, or no access to them. A viewer of a cluster can read every message in it. Roles are about clusters in Kafscope: if two of them lead to the same Kafka or the same Kafka Connect, access to one is access to both.
 - **Passwords are stored as Argon2id hashes.** Guessing gets slower after 5 wrong ones for the same user and address. Behind a proxy all requests have the proxy's address, so there someone could slow down the sign-in of others.
 - **Sessions end** after 7 days without use, after 30 days, and when the password changes or the user is removed. Only a hash of the session is stored, and scripts on the page can't read the cookie.
 - **The audit log** can't be changed in Kafscope, but whoever has the data folder can. Collect the server's log output elsewhere if you need proof.

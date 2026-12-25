@@ -49,8 +49,9 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - An alert is stored, with whether people were told about its start and end, so a restart sends nothing twice. `internal/alert` sends webhooks. Their address is a secret: never put it in a response, log or error.
 - The lag chart (`lag-chart.tsx`) is plain SVG. Its line uses the `chart` color token, because the yellow means a warning.
 - Login is off until the first user exists, and everyone acts as an admin until then. `internal/api/auth.go` checks sessions and roles: every request that is not a GET needs an editor, and connections, users and the audit log need an admin. `TestEveryRouteNeedsItsRole` lists each route with its role, so add new ones there.
+- A user has one role for all clusters and may have others on single ones (`account.User.On`). `clusterAccess` checks them for every route below `/clusters`, and `Clusters.Get`, `Clusters.List`, `writable` and `editable` check the user in the context again. A hidden cluster answers like one that does not exist. Without a user in the context, as in the monitor, everything is allowed.
 - `service.Audit` records changes. `Connections.write` takes the event, and `f` may fill in its details. Never put message contents or secrets in it. The names of actions are in `audit-page.tsx`.
-- `service.WithActor` puts the user into the context. Live views check the session again every 15 seconds.
+- `service.WithActor` puts the user into the context. Live views check the session and the roles again every 15 seconds.
 - Brokers confirm changes before they apply them. Wait with `await` in `internal/service/topics.go`, so the next page load shows the change.
 - All API paths start with `/api/v1`. Errors are always `{"error":{"code","message"}}`, with a message a user can act on.
 
@@ -93,7 +94,7 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - UI copy: sentence case, plain verbs, and errors that say how to fix the problem.
 - Show a cluster's color with `ClusterMark`, always next to its name. Dialogs that change a cluster name it with `CurrentCluster`, and `ReadOnlyBadge` marks read-only ones (`src/features/clusters/cluster-label.tsx`).
 - A copied message must stay exact: `Part` in `send-message.tsx` keeps binary, null and empty apart, and a cut-off message can't be copied.
-- Hide actions with `useCanChange(cluster)` or `useCan(role)` from `src/features/auth/api.ts`. The server checks them too.
+- Hide actions with `useCanChange(cluster)`, `useCan(role, clusterId)`, or `useCan('admin')` for what is not about one cluster, from `src/features/auth/api.ts`. The server checks them too.
 - Every list page has search focused by `/`.
 - Small commits with clear messages. Build one phase at a time, then tell the user how to run and test it.
 
@@ -123,5 +124,6 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] Release 0.6
 - [x] 17 Create, edit and delete connectors, with a Debezium sample
 - [x] Release 0.7
+- [x] 18 Roles per cluster
 
-Later, keep the design open for: ACLs (next), share groups, roles per cluster, single sign-on.
+Later, keep the design open for: ACLs (next), share groups, single sign-on.
