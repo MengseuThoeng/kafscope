@@ -31,6 +31,7 @@ type Options struct {
 	Monitor  *service.Monitor
 	Connect  *service.Connect
 	Schemas  *service.Schemas
+	ACLs     *service.ACLs
 	// AllowedHosts are host names the API answers to besides localhost and IPs.
 	AllowedHosts []string
 }
@@ -75,6 +76,7 @@ func New(opts Options) http.Handler {
 					alertRoutes(r, opts.Monitor)
 					connectRoutes(r, opts.Connect)
 					schemaRoutes(r, opts.Schemas)
+					aclRoutes(r, opts.ACLs)
 				})
 			})
 		})

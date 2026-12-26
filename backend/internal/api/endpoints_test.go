@@ -33,7 +33,7 @@ func TestClusterEndpoints(t *testing.T) {
 		Auth: newAuth(t, st),
 		UI:   http.NotFoundHandler(), Clusters: clusters,
 		Brokers: service.NewBrokers(conns), Topics: service.NewTopics(conns), Messages: service.NewMessages(conns),
-		Groups: service.NewGroups(conns), Connect: service.NewConnect(conns), Schemas: service.NewSchemas(conns),
+		Groups: service.NewGroups(conns), Connect: service.NewConnect(conns), Schemas: service.NewSchemas(conns), ACLs: service.NewACLs(conns),
 	})
 	for _, tc := range []struct {
 		method, path, body, want string

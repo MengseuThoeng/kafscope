@@ -54,7 +54,9 @@ var minimum = map[string]account.Role{
 	"POST /clusters/{id}/schemas/{subject}/versions": account.Editor, "DELETE /clusters/{id}/schemas/{subject}/versions/{version}": account.Editor,
 	"DELETE /clusters/{id}/schemas/{subject}": account.Editor, "PUT /clusters/{id}/schemas/{subject}/compatibility": account.Editor,
 	"PUT /clusters/{id}/schema-compatibility": account.Editor,
-	"GET /clusters/{id}/connectors":           account.Viewer, "GET /clusters/{id}/connectors/{connect}/{name}": account.Viewer,
+	"GET /clusters/{id}/acls":                 account.Viewer, "POST /clusters/{id}/acls": account.Admin,
+	"DELETE /clusters/{id}/acls": account.Admin, "POST /clusters/{id}/acls/check": account.Admin,
+	"GET /clusters/{id}/connectors": account.Viewer, "GET /clusters/{id}/connectors/{connect}/{name}": account.Viewer,
 	"GET /clusters/{id}/connect/{connect}/plugins":                         account.Viewer,
 	"GET /clusters/{id}/connect/{connect}/plugins/{class}/settings":        account.Viewer,
 	"POST /clusters/{id}/connectors/{connect}":                             account.Editor,
@@ -84,7 +86,7 @@ func newLoginAPI(t *testing.T) (http.Handler, *service.Auth) {
 	return New(Options{
 		UI: http.NotFoundHandler(), Auth: auth, Audit: audit, Clusters: clusters,
 		Brokers: service.NewBrokers(conns), Topics: service.NewTopics(conns), Messages: service.NewMessages(conns),
-		Groups: groups, Monitor: service.NewMonitor(groups, st, 7*24*time.Hour), Connect: service.NewConnect(conns), Schemas: service.NewSchemas(conns),
+		Groups: groups, Monitor: service.NewMonitor(groups, st, 7*24*time.Hour), Connect: service.NewConnect(conns), Schemas: service.NewSchemas(conns), ACLs: service.NewACLs(conns),
 	}), auth
 }
 

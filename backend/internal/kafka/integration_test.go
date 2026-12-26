@@ -73,6 +73,8 @@ func startKafka(t *testing.T) func(port string) string {
 			"KAFKA_SASL_ENABLED_MECHANISMS":                    "PLAIN",
 			"KAFKA_LISTENER_NAME_LOGIN_PLAIN_SASL_JAAS_CONFIG": `org.apache.kafka.common.security.plain.PlainLoginModule required user_admin="right";`,
 			"KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR":           "1",
+			"KAFKA_AUTHORIZER_CLASS_NAME":                      "org.apache.kafka.metadata.authorizer.StandardAuthorizer",
+			"KAFKA_SUPER_USERS":                                "User:ANONYMOUS;User:admin",
 			// A single broker can't hold the usual three copies.
 			"KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR": "1",
 			"KAFKA_TRANSACTION_STATE_LOG_MIN_ISR":            "1",
@@ -109,6 +111,53 @@ func TestRealKafka(t *testing.T) {
 	t.Run("messages", func(t *testing.T) { testMessages(t, server) })
 	t.Run("groups", func(t *testing.T) { testGroups(t, server) })
 	t.Run("produce", func(t *testing.T) { testProduce(t, server) })
+	t.Run("acls", func(t *testing.T) { testACLs(t, server) })
+}
+
+func testACLs(t *testing.T, server func(string) string) {
+	t.Parallel()
+	p := NewPool()
+	defer p.Close()
+	cl, err := p.Get(cluster.Cluster{BootstrapServers: []string{server("9092")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	read := ACL{Principal: "User:app", Host: "*", Resource: "TOPIC", Name: "ord", Pattern: "PREFIXED", Operation: "READ", Allow: true}
+	literal, write, group, admin := read, read, read, read
+	literal.Pattern = "LITERAL"
+	write.Operation = "WRITE"
+	group.Resource, group.Host, group.Allow = "GROUP", "10.0.0.7", false
+	admin.Resource, admin.Name, admin.Pattern, admin.Operation = "CLUSTER", "kafka-cluster", "LITERAL", "ALTER_CONFIGS"
+	all := []ACL{read, literal, write, group, admin}
+	for range 2 { // the second time they exist
+		if err := cl.AddACLs(ctx, all); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wait := func(want ...ACL) {
+		t.Helper()
+		var got []ACL
+		for range 50 {
+			if got, err = cl.ACLs(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if len(got) == len(want) && !slices.ContainsFunc(want, func(a ACL) bool { return !slices.Contains(got, a) }) {
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	wait(all...)
+	if n, err := cl.DeleteACLs(ctx, []ACL{read, group}); err != nil || n != 2 {
+		t.Errorf("got %d, %v", n, err)
+	}
+	wait(literal, write, admin)
+	if n, err := cl.DeleteACLs(ctx, []ACL{read, literal, write, admin}); err != nil || n != 3 {
+		t.Errorf("got %d, %v", n, err)
+	}
+	wait()
 }
 
 func testCheck(t *testing.T, server func(string) string) {

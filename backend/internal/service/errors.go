@@ -22,6 +22,7 @@ const (
 	CodeSchemaNotFound    Code = "schema_not_found"
 	CodeSchemaExists      Code = "schema_exists"
 	CodeRegistry          Code = "schema_registry_error"
+	CodeACLsOff           Code = "acls_off"
 	CodeMessageNotFound   Code = "message_not_found"
 	CodeTooManyTails      Code = "too_many_tails"
 	CodeTooManyExports    Code = "too_many_exports"
