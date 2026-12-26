@@ -128,5 +128,6 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] 18 Roles per cluster
 - [x] Release 0.8
 - [x] 19 Schemas page: versions, compare, compatibility, add and delete
+- [x] Release 0.9
 
 Later, keep the design open for: ACLs (next), share groups, single sign-on.

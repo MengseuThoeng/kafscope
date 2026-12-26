@@ -2,7 +2,7 @@
 
 Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
 
-## Unreleased
+## 0.9.0 - 2026-12-26
 
 - **Schemas**: a new page for clusters with a Schema Registry. Search the schemas, see their versions and compare two of them. Add a schema or a new version, with a check for what it would break, change the compatibility rule, and delete a version or a schema.
 - The sample setup has a second version of its Avro schema. It is only added to a new one.
