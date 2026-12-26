@@ -135,5 +135,6 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] 20 ACLs: list, add with a review, remove, tabs on topics and groups
 - [x] Release 0.10
 - [x] 21 Single sign-on: OpenID Connect, roles from groups
+- [x] Release 0.11
 
 Later, keep the design open for: share groups (next).
