@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,7 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/MengseuThoeng/kafscope/backend/internal/account"
 	"github.com/MengseuThoeng/kafscope/backend/internal/cluster"
+	"github.com/MengseuThoeng/kafscope/backend/internal/sso"
 )
 
 const (
@@ -39,6 +42,8 @@ type Config struct {
 	// LagKeep is how long consumer lag is kept. Zero turns recording off.
 	LagKeep  time.Duration
 	Clusters []cluster.Cluster
+	// SSO is nil unless single sign-on is set up.
+	SSO *sso.Config
 }
 
 // Load builds the configuration. getenv is os.Getenv outside of tests.
@@ -90,8 +95,54 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 	}
 
+	if cfg.SSO, err = loadSSO(getenv); err != nil {
+		return Config{}, err
+	}
+	if cfg.SSO != nil {
+		// People are sent back there, so it has to answer.
+		if u, err := url.Parse(cfg.SSO.URL); err == nil {
+			cfg.AllowedHosts = append(cfg.AllowedHosts, u.Hostname())
+		}
+	}
+
 	cfg.Clusters, err = loadClusters(getenv)
 	return cfg, err
+}
+
+func loadSSO(getenv func(string) string) (*sso.Config, error) {
+	get := func(k string) string { return strings.TrimSpace(getenv("KAFSCOPE_OIDC_" + k)) }
+	list := func(k string) []string {
+		var out []string
+		for v := range strings.SplitSeq(get(k), ",") {
+			if v = strings.TrimSpace(v); v != "" {
+				out = append(out, v)
+			}
+		}
+		return out
+	}
+	c := &sso.Config{
+		Name: get("NAME"), Issuer: get("ISSUER"), ClientID: get("CLIENT_ID"), ClientSecret: get("CLIENT_SECRET"),
+		URL: strings.TrimSpace(getenv("KAFSCOPE_URL")), Scopes: strings.Fields(strings.ReplaceAll(get("SCOPES"), ",", " ")),
+		GroupsClaim: get("GROUPS_CLAIM"), DefaultRole: account.Role(strings.ToLower(get("DEFAULT_ROLE"))), Domains: list("EMAIL_DOMAINS"),
+		Groups: map[account.Role][]string{},
+	}
+	for role, k := range map[account.Role]string{account.Admin: "ADMIN_GROUPS", account.Editor: "EDITOR_GROUPS", account.Viewer: "VIEWER_GROUPS"} {
+		if groups := list(k); len(groups) > 0 {
+			c.Groups[role] = groups
+		}
+	}
+	if c.Issuer == "" {
+		// Someone who meant to close Kafscope must not run it open by mistake.
+		if c.ClientID != "" || c.ClientSecret != "" || len(c.Groups) > 0 || len(c.Domains) > 0 {
+			return nil, errors.New("KAFSCOPE_OIDC_ISSUER is missing, but other KAFSCOPE_OIDC_* settings are there")
+		}
+		return nil, nil
+	}
+	c.Normalize()
+	if err := c.Validate(); err != nil {
+		return nil, fmt.Errorf("KAFSCOPE_%w", err)
+	}
+	return c, nil
 }
 
 func loadClusters(getenv func(string) string) ([]cluster.Cluster, error) {

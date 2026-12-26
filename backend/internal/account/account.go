@@ -37,6 +37,9 @@ type User struct {
 	// Clusters has the roles on single clusters, by their ID. An admin has none,
 	// and none of them is Admin.
 	Clusters map[string]Role
+	// SSO identifies someone who signs in with single sign-on. It is empty for
+	// accounts with a password.
+	SSO string
 	// LastSeen is zero for a user without an open session.
 	LastSeen time.Time
 }

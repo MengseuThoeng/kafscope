@@ -26,6 +26,7 @@ const password = "hunter2 hunter2"
 // minimum is the role that each route needs. A new route has to be added here.
 var minimum = map[string]account.Role{
 	"GET /health": "", "GET /session": "", "POST /session": "", "DELETE /session": "", "POST /setup": "",
+	"GET /session/sso": "", "GET /session/sso/callback": "",
 	"PUT /session/password": account.Viewer,
 	"GET /users":            account.Admin, "POST /users": account.Admin, "PATCH /users/{id}": account.Admin, "DELETE /users/{id}": account.Admin,
 	"GET /notifications": account.Admin, "PUT /notifications": account.Admin, "DELETE /notifications": account.Admin, "POST /notifications/test": account.Admin,
@@ -314,18 +315,18 @@ func TestSessionEndpoints(t *testing.T) {
 			t.Errorf("want %d %s, got %d %s", status, part, rec.Code, rec.Body)
 		}
 	}
-	want(send(h, "GET", "/session", "", ""), 200, `{"login":false,"user":null}`)
+	want(send(h, "GET", "/session", "", ""), 200, `{"login":false,"user":null,"sso":null,"password":false}`)
 	want(send(h, "GET", "/clusters", "", ""), 200, `[]`)
 	rec := send(h, "POST", "/setup", `{"username":"ann","password":"`+password+`"}`, "")
 	want(rec, 200, `"name":"ann","role":"admin"`)
 	ann := cookieOf(t, rec)
-	want(send(h, "GET", "/session", "", ""), 200, `{"login":true,"user":null}`)
+	want(send(h, "GET", "/session", "", ""), 200, `{"login":true,"user":null,"sso":null,"password":true}`)
 	want(send(h, "GET", "/session", "", ann), 200, `"name":"ann"`)
 	want(send(h, "POST", "/setup", `{"username":"eve","password":"`+password+`"}`, ""), 409, "login_on")
 	want(send(h, "POST", "/session", `{"username":"ann","password":"nope"}`, ""), 403, "wrong_login")
 
 	want(send(h, "POST", "/users", `{"username":"bob","role":"viewer","password":"`+password+`"}`, ann), 201, `"role":"viewer"`)
-	want(send(h, "GET", "/users", "", ann), 200, `"name":"bob","role":"viewer","clusters":{},"lastSeen":null`)
+	want(send(h, "GET", "/users", "", ann), 200, `"name":"bob","role":"viewer","clusters":{},"sso":false,"lastSeen":null`)
 	want(send(h, "GET", "/audit?search=user.create", "", ann), 200, `"user":"ann","action":"user.create","cluster":"","target":"bob","details":"Role viewer","error":""}],"total":1`)
 	want(send(h, "PUT", "/session/password", `{"current":"x","password":"`+password+`"}`, ann), 400, `"field":"current"`)
 

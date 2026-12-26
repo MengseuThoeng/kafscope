@@ -110,6 +110,9 @@ var migrations = []string{
 		role       TEXT NOT NULL,
 		PRIMARY KEY (user_id, cluster_id)
 	) STRICT, WITHOUT ROWID`,
+	// Users of single sign-on have an empty password.
+	`ALTER TABLE users ADD COLUMN sso TEXT NOT NULL DEFAULT '';
+	CREATE UNIQUE INDEX users_sso ON users (sso) WHERE sso != ''`,
 }
 
 type Store struct {

@@ -23,6 +23,13 @@ func (s *Store) HasUsers(ctx context.Context) (bool, error) {
 	return has, err
 }
 
+// HasPasswords reports whether anyone can sign in with a password.
+func (s *Store) HasPasswords(ctx context.Context) (bool, error) {
+	var has bool
+	err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM users WHERE password != '')").Scan(&has)
+	return has, err
+}
+
 // CreateFirstUser returns ErrNotFirst if there already is one.
 func (s *Store) CreateFirstUser(ctx context.Context, u account.User, passwordHash string) error {
 	res, err := s.db.ExecContext(ctx,
@@ -33,8 +40,8 @@ func (s *Store) CreateFirstUser(ctx context.Context, u account.User, passwordHas
 
 func (s *Store) CreateUser(ctx context.Context, u account.User, passwordHash string) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "INSERT INTO users (id, name, role, password, created_at) VALUES (?, ?, ?, ?, ?)",
-			u.ID, u.Name, u.Role, passwordHash, time.Now().Unix())
+		_, err := tx.ExecContext(ctx, "INSERT INTO users (id, name, role, password, sso, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+			u.ID, u.Name, u.Role, passwordHash, u.SSO, time.Now().Unix())
 		if err != nil {
 			return nameTaken(err)
 		}
@@ -43,12 +50,12 @@ func (s *Store) CreateUser(ctx context.Context, u account.User, passwordHash str
 }
 
 // userColumns are what scanUser reads.
-const userColumns = `users.id, users.name, users.role,
+const userColumns = `users.id, users.name, users.role, users.sso,
 	(SELECT json_group_object(cluster_id, cluster_roles.role) FROM cluster_roles WHERE cluster_roles.user_id = users.id)`
 
 func scanUser(row interface{ Scan(...any) error }, u *account.User, more ...any) error {
 	var clusters string
-	if err := row.Scan(append([]any{&u.ID, &u.Name, &u.Role, &clusters}, more...)...); err != nil {
+	if err := row.Scan(append([]any{&u.ID, &u.Name, &u.Role, &u.SSO, &clusters}, more...)...); err != nil {
 		return err
 	}
 	return json.Unmarshal([]byte(clusters), &u.Clusters)
@@ -98,6 +105,30 @@ func (s *Store) User(ctx context.Context, id string) (account.User, error) {
 // UserByName also returns the password hash.
 func (s *Store) UserByName(ctx context.Context, name string) (account.User, string, error) {
 	return s.user(ctx, "name = ?", name)
+}
+
+// UserBySSO finds someone who signs in with single sign-on.
+func (s *Store) UserBySSO(ctx context.Context, key string) (account.User, error) {
+	if key == "" {
+		return account.User{}, ErrUserNotFound
+	}
+	u, _, err := s.user(ctx, "sso = ?", key)
+	return u, err
+}
+
+// UpdateSSOUser saves the name and access that the provider decided about. It
+// may leave no admin, because someone who lost the role must not keep it.
+func (s *Store) UpdateSSOUser(ctx context.Context, u account.User) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, "UPDATE users SET name = ?, role = ? WHERE id = ? AND sso != ''", u.Name, u.Role, u.ID)
+		if err != nil {
+			return nameTaken(err)
+		}
+		if err := changedOne(res, nil, ErrUserNotFound); err != nil {
+			return err
+		}
+		return setClusterRoles(ctx, tx, u)
+	})
 }
 
 func (s *Store) user(ctx context.Context, where, arg string) (u account.User, passwordHash string, err error) {
@@ -170,14 +201,14 @@ func (s *Store) CreateSession(ctx context.Context, token []byte, userID, passwor
 }
 
 // Session finds the user of a session and marks it as used. It must have been
-// created and used after the given times.
-func (s *Store) Session(ctx context.Context, token []byte, now, created, used time.Time) (account.User, error) {
+// created and used after the given times, with one of its own for single sign-on.
+func (s *Store) Session(ctx context.Context, token []byte, now, created, createdSSO, used time.Time) (account.User, error) {
 	var (
 		u    account.User
 		seen int64
 	)
 	err := scanUser(s.db.QueryRowContext(ctx, `SELECT `+userColumns+`, used_at FROM sessions JOIN users ON users.id = sessions.user_id
-		WHERE token = ? AND sessions.created_at > ? AND used_at > ?`, token, created.Unix(), used.Unix()), &u, &seen)
+		WHERE token = ? AND sessions.created_at > iif(users.sso = '', ?, ?) AND used_at > ?`, token, created.Unix(), createdSSO.Unix(), used.Unix()), &u, &seen)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, ErrNoSession
 	}

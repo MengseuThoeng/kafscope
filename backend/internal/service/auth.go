@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/MengseuThoeng/kafscope/backend/internal/account"
+	"github.com/MengseuThoeng/kafscope/backend/internal/sso"
 	"github.com/MengseuThoeng/kafscope/backend/internal/store"
 )
 
@@ -24,6 +25,9 @@ const (
 	// without being used.
 	SessionLife = 30 * 24 * time.Hour
 	sessionIdle = 7 * 24 * time.Hour
+	// ssoLife is short, because only a new sign-in asks the provider whether
+	// the person still has their account and groups. It is one click for them.
+	ssoLife = 12 * time.Hour
 
 	minPassword = 12
 	maxPassword = 200
@@ -31,6 +35,9 @@ const (
 
 type userStore interface {
 	HasUsers(context.Context) (bool, error)
+	HasPasswords(context.Context) (bool, error)
+	UserBySSO(ctx context.Context, key string) (account.User, error)
+	UpdateSSOUser(ctx context.Context, u account.User) error
 	CreateFirstUser(ctx context.Context, u account.User, passwordHash string) error
 	CreateUser(ctx context.Context, u account.User, passwordHash string) error
 	Users(context.Context) ([]account.User, error)
@@ -40,7 +47,7 @@ type userStore interface {
 	SetPassword(ctx context.Context, id, passwordHash string, keep []byte) error
 	DeleteUser(ctx context.Context, id string) error
 	CreateSession(ctx context.Context, token []byte, userID, passwordHash string, now time.Time) error
-	Session(ctx context.Context, token []byte, now, created, used time.Time) (account.User, error)
+	Session(ctx context.Context, token []byte, now, created, createdSSO, used time.Time) (account.User, error)
 	DeleteSession(ctx context.Context, token []byte) error
 	DeleteOldSessions(ctx context.Context, created, used time.Time) error
 }
@@ -52,7 +59,9 @@ type Auth struct {
 	audit *Audit
 	// Clusters finds those that a role is for. It may be nil in tests.
 	Clusters *Clusters
-	tries    throttle
+	// SSO is nil if single sign-on is not set up. With it, login is always on.
+	SSO   *sso.Provider
+	tries throttle
 	// noUser is checked for names that don't exist, so that the time an answer
 	// takes does not tell them apart.
 	noUser string
@@ -65,7 +74,15 @@ func NewAuth(ctx context.Context, store userStore, audit *Audit) (*Auth, error) 
 }
 
 // Required reports whether people have to sign in.
-func (s *Auth) Required(ctx context.Context) (bool, error) { return s.store.HasUsers(ctx) }
+func (s *Auth) Required(ctx context.Context) (bool, error) {
+	if s.SSO != nil {
+		return true, nil
+	}
+	return s.store.HasUsers(ctx)
+}
+
+// Passwords reports whether anyone can sign in with a password.
+func (s *Auth) Passwords(ctx context.Context) (bool, error) { return s.store.HasPasswords(ctx) }
 
 var errSignedOut = &Error{Code: CodeSignedOut, Message: "Sign in to continue."}
 
@@ -88,7 +105,7 @@ func (s *Auth) Authenticate(ctx context.Context, token string) (account.User, er
 		return account.User{}, errSignedOut
 	}
 	now := s.now()
-	u, err := s.store.Session(ctx, hashToken(token), now, now.Add(-SessionLife), now.Add(-sessionIdle))
+	u, err := s.store.Session(ctx, hashToken(token), now, now.Add(-SessionLife), now.Add(-ssoLife), now.Add(-sessionIdle))
 	if errors.Is(err, store.ErrNoSession) {
 		return u, errSignedOut
 	}
@@ -106,6 +123,10 @@ func (s *Auth) newSession(ctx context.Context, userID, passwordHash string) (str
 
 // SetUp turns login on by creating the first user, an admin.
 func (s *Auth) SetUp(ctx context.Context, name, password string) (string, account.User, error) {
+	if s.SSO != nil {
+		// Without users, anyone could make themselves an admin here.
+		return "", account.User{}, errLoginOn
+	}
 	u := account.User{ID: newID(), Name: strings.TrimSpace(name), Role: account.Admin}
 	hash, err := checkNew(ctx, u.Name, password)
 	if err != nil {
@@ -113,7 +134,7 @@ func (s *Auth) SetUp(ctx context.Context, name, password string) (string, accoun
 	}
 	err = s.store.CreateFirstUser(ctx, u, hash)
 	if errors.Is(err, store.ErrNotFirst) {
-		return "", u, &Error{Code: CodeLoginOn, Message: "Login is already set up. Sign in instead."}
+		return "", u, errLoginOn
 	}
 	if err != nil {
 		return "", u, err
@@ -122,6 +143,8 @@ func (s *Auth) SetUp(ctx context.Context, name, password string) (string, accoun
 	token, err := s.newSession(ctx, u.ID, hash)
 	return token, u, err
 }
+
+var errLoginOn = &Error{Code: CodeLoginOn, Message: "Login is already set up. Sign in instead."}
 
 // SignIn returns a new session token. remote is the address of the client.
 func (s *Auth) SignIn(ctx context.Context, name, password, remote string) (string, account.User, error) {
@@ -134,8 +157,9 @@ func (s *Auth) SignIn(ctx context.Context, name, password, remote string) (strin
 		return "", account.User{}, err
 	}
 	u, hash, err := s.store.UserByName(ctx, name)
-	known := err == nil
-	if errors.Is(err, store.ErrUserNotFound) {
+	// Users of single sign-on have no password.
+	known := err == nil && hash != ""
+	if errors.Is(err, store.ErrUserNotFound) || err == nil && !known {
 		hash = s.noUser
 	} else if err != nil {
 		return "", u, err
@@ -188,6 +212,9 @@ func (s *Auth) ChangePassword(ctx context.Context, token, current, password stri
 	if me.ID == "" {
 		return &Error{Code: CodeInvalid, Message: "Login is off, so there is no password to change."}
 	}
+	if me.SSO != "" {
+		return errSSOPassword
+	}
 	key := me.ID + "\npassword"
 	if err := s.throttled(key); err != nil {
 		return err
@@ -208,6 +235,8 @@ func (s *Auth) ChangePassword(ctx context.Context, token, current, password stri
 	s.tries.clear(key)
 	return s.setPassword(ctx, me, password, hashToken(token))
 }
+
+var errSSOPassword = &Error{Code: CodeInvalid, Field: "password", Message: "This account uses single sign-on and has no password in Kafscope."}
 
 func (s *Auth) setPassword(ctx context.Context, u account.User, password string, keep []byte) error {
 	hash, err := checkNew(ctx, u.Name, password)
@@ -333,6 +362,12 @@ func (s *Auth) UpdateUser(ctx context.Context, id string, role *account.Role, cl
 	before, err := s.store.User(ctx, id)
 	if err != nil {
 		return before, userError(err)
+	}
+	if before.SSO != "" && password != nil {
+		return before, errSSOPassword
+	}
+	if before.SSO != "" && role != nil && *role != before.Role && s.SSO != nil && s.SSO.GroupRoles() {
+		return before, &Error{Code: CodeInvalid, Field: "role", Message: "This role comes from their groups in " + s.SSO.Name + ". Change it there, or set a role on single clusters here."}
 	}
 	u := before
 	names, err := s.setAccess(ctx, &u, role, clusters)

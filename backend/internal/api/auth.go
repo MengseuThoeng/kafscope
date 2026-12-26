@@ -31,6 +31,8 @@ type userResponse struct {
 	Role account.Role `json:"role"`
 	// Clusters has the roles on single clusters, by ID. Role is for the others.
 	Clusters map[string]account.Role `json:"clusters"`
+	// SSO is true for someone who signs in with single sign-on.
+	SSO bool `json:"sso"`
 }
 
 type sessionResponse struct {
@@ -38,6 +40,10 @@ type sessionResponse struct {
 	Login bool `json:"login"`
 	// User is null if nobody is signed in.
 	User *userResponse `json:"user"`
+	// SSO is null if single sign-on is not set up.
+	SSO *ssoResponse `json:"sso"`
+	// Password is false if nobody can sign in with a password.
+	Password bool `json:"password"`
 }
 
 type userListItem struct {
@@ -70,7 +76,7 @@ type eventPageResponse struct {
 }
 
 func toUser(u account.User) userResponse {
-	out := userResponse{u.ID, u.Name, u.Role, map[string]account.Role{}}
+	out := userResponse{u.ID, u.Name, u.Role, map[string]account.Role{}, u.SSO != ""}
 	maps.Copy(out.Clusters, u.Clusters)
 	return out
 }
@@ -82,13 +88,18 @@ func sessionToken(r *http.Request) string {
 	return ""
 }
 
+// secure reports whether the browser uses TLS. Without it, a secure cookie would
+// never come back. The header is from a proxy, and a client that fakes it only
+// hurts itself.
+func secure(r *http.Request) bool {
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
 func setSession(w http.ResponseWriter, r *http.Request, token string) {
 	c := &http.Cookie{
 		Name: sessionCookie, Value: token, Path: "/api", MaxAge: int(service.SessionLife.Seconds()),
 		HttpOnly: true, SameSite: http.SameSiteStrictMode,
-		// Without TLS a secure cookie would never come back. The header is from
-		// a proxy, and a client that fakes it only hurts itself.
-		Secure: r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"),
+		Secure: secure(r),
 	}
 	if token == "" {
 		c.MaxAge = -1
@@ -199,12 +210,14 @@ func sessionRoutes(r chi.Router, s *service.Auth) {
 		u, err := s.Authenticate(r.Context(), sessionToken(r))
 		if err != nil {
 			if e, ok := err.(*service.Error); ok && e.Code == service.CodeSignedOut {
-				return sessionResponse{Login: true}, nil
+				passwords, err := s.Passwords(r.Context())
+				return sessionResponse{Login: true, SSO: toSSO(s), Password: passwords}, err
 			}
 			return nil, err
 		}
 		me := toUser(u)
-		return sessionResponse{Login: true, User: &me}, nil
+		passwords, err := s.Passwords(r.Context())
+		return sessionResponse{Login: true, User: &me, SSO: toSSO(s), Password: passwords}, err
 	}))
 	start := func(open func(*http.Request, credentials) (string, account.User, error)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
@@ -219,7 +232,7 @@ func sessionRoutes(r chi.Router, s *service.Auth) {
 				}
 				setSession(w, r, token)
 				me := toUser(u)
-				return sessionResponse{Login: true, User: &me}, nil
+				return sessionResponse{Login: true, User: &me, SSO: toSSO(s), Password: true}, nil
 			})(w, r)
 		}
 	}
@@ -230,6 +243,7 @@ func sessionRoutes(r chi.Router, s *service.Auth) {
 	r.Post("/setup", start(func(r *http.Request, c credentials) (string, account.User, error) {
 		return s.SetUp(r.Context(), c.Username, c.Password)
 	}))
+	ssoRoutes(r, s)
 	r.Delete("/session", func(w http.ResponseWriter, r *http.Request) {
 		handle(http.StatusNoContent, func(r *http.Request) (any, error) {
 			if err := s.SignOut(r.Context(), sessionToken(r)); err != nil {

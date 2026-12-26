@@ -111,3 +111,29 @@ func TestAdminAndAudit(t *testing.T) {
 		}
 	}
 }
+
+func TestSingleSignOn(t *testing.T) {
+	load := func(vars map[string]string) (Config, error) {
+		vars["KAFSCOPE_DATA_DIR"] = "x"
+		return Load(func(k string) string { return vars[k] })
+	}
+	cfg, err := load(map[string]string{
+		"KAFSCOPE_OIDC_ISSUER": "https://id.example.com", "KAFSCOPE_OIDC_CLIENT_ID": "k", "KAFSCOPE_URL": "https://kafka.example.com/",
+		"KAFSCOPE_OIDC_ADMIN_GROUPS": "platform, sre ,", "KAFSCOPE_OIDC_SCOPES": "email groups",
+	})
+	if err != nil || cfg.SSO == nil || !slices.Equal(cfg.SSO.Groups["admin"], []string{"platform", "sre"}) || cfg.SSO.URL != "https://kafka.example.com" ||
+		!slices.Contains(cfg.AllowedHosts, "kafka.example.com") || !slices.Contains(cfg.SSO.Scopes, "openid") {
+		t.Errorf("got %+v, %v", cfg, err)
+	}
+	for _, vars := range []map[string]string{
+		{"KAFSCOPE_OIDC_CLIENT_ID": "k"},
+		{"KAFSCOPE_OIDC_ISSUER": "https://id.example.com", "KAFSCOPE_OIDC_CLIENT_ID": "k"},
+	} {
+		if _, err := load(vars); err == nil || !strings.Contains(err.Error(), "KAFSCOPE_") {
+			t.Errorf("%v: got %v", vars, err)
+		}
+	}
+	if cfg, err := load(map[string]string{}); err != nil || cfg.SSO != nil {
+		t.Errorf("got %+v, %v", cfg.SSO, err)
+	}
+}

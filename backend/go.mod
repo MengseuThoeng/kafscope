@@ -4,7 +4,9 @@ go 1.27.5
 
 require (
 	github.com/bufbuild/protocompile v0.14.1
+	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/go-chi/chi/v5 v5.5.0
+	github.com/go-jose/go-jose/v4 v4.1.8
 	github.com/testcontainers/testcontainers-go v0.45.0
 	github.com/twmb/avro v1.11.0
 	github.com/twmb/franz-go v1.22.4
@@ -13,6 +15,7 @@ require (
 	github.com/twmb/franz-go/pkg/kmsg v1.15.2
 	github.com/twmb/franz-go/pkg/sr v1.10.0
 	golang.org/x/crypto v0.58.0
+	golang.org/x/oauth2 v0.38.0
 	google.golang.org/protobuf v1.36.12
 	modernc.org/sqlite v1.64.0
 )

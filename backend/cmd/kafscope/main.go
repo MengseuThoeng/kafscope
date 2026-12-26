@@ -19,6 +19,7 @@ import (
 	"github.com/MengseuThoeng/kafscope/backend/internal/config"
 	"github.com/MengseuThoeng/kafscope/backend/internal/kafka"
 	"github.com/MengseuThoeng/kafscope/backend/internal/service"
+	"github.com/MengseuThoeng/kafscope/backend/internal/sso"
 	"github.com/MengseuThoeng/kafscope/backend/internal/store"
 	"github.com/MengseuThoeng/kafscope/backend/internal/web"
 )
@@ -138,6 +139,20 @@ func run() error {
 	}
 	if err := firstAdmin(ctx, cfg, auth); err != nil {
 		return err
+	}
+
+	// After the first admin, who can't be set up anymore once this is on.
+	if cfg.SSO != nil {
+		auth.SSO = sso.New(*cfg.SSO)
+		if err := auth.CheckSSO(ctx); err != nil {
+			return err
+		}
+		go func() {
+			// It is tried again when someone signs in.
+			if _, err := auth.SSO.Discover(ctx); err != nil {
+				slog.Error("single sign-on does not work", "issuer", cfg.SSO.Issuer, "error", err)
+			}
+		}()
 	}
 
 	pool := kafka.NewPool()
