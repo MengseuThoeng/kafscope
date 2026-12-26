@@ -182,6 +182,9 @@ func planResend(ctx context.Context, cl *kafka.Client, topic string, r Resend) (
 		case failed[to] != nil:
 			skip(m.Position, reasonOf(sendError(to, kafka.Outgoing{}, failed[to])))
 			continue
+		case m.WithoutContent():
+			skip(m.Position, "Kafka stored only which message failed, not its content. To get it too, set errors.deadletterqueue.copy.record.enable to true for the share group.")
+			continue
 		case size > maxSendBytes:
 			skip(m.Position, "It is larger than 1 MB, the most that Kafscope sends.")
 			continue

@@ -2,6 +2,7 @@ package kafka
 
 import (
 	"encoding/binary"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -37,6 +38,8 @@ const (
 	failureConsumer
 )
 
+const shareLetter = "__dlq.errors."
+
 // failureHeaders are the headers that frameworks add to a dead letter.
 var failureHeaders = func() map[string]failurePart {
 	all := map[string]failurePart{
@@ -69,6 +72,11 @@ var failureHeaders = func() map[string]failurePart {
 		"topic": failureTopic, "partition": failurePartition, "offset": failureOffset, "connector.name": failureConsumer,
 		"task.id": failureOther, "stage": failureOther, "class.name": failureOther,
 		"exception.message": failureError, "exception.class.name": failureException, "exception.stacktrace": failureOther,
+	})
+	// Kafka itself, for share groups
+	add(shareLetter, map[string]failurePart{
+		"topic": failureTopic, "partition": failurePartition, "offset": failureOffset,
+		"group": failureConsumer, "message": failureError, "delivery.count": failureOther,
 	})
 	// Kafka Streams
 	add("__streams.errors.", map[string]failurePart{
@@ -130,6 +138,13 @@ func toFailure(headers []kgo.RecordHeader) *Failure {
 		out.Exception = cause
 	}
 	return &out
+}
+
+// WithoutContent is true for a dead letter of a share group that only says which
+// message failed. Kafka leaves the content out unless the group asks for it.
+func (o Outgoing) WithoutContent() bool {
+	return o.Key == nil && o.Value == nil &&
+		slices.ContainsFunc(o.Headers, func(h OutHeader) bool { return strings.HasPrefix(h.Key, shareLetter) })
 }
 
 func headerText(b []byte) string {

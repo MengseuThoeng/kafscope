@@ -149,3 +149,68 @@ func TestReadOnlyKeepsOffsets(t *testing.T) {
 		t.Errorf("a preview changes nothing, so it should work: %v", err)
 	}
 }
+
+func TestShareGroups(t *testing.T) {
+	_, s := setupGroups(t)
+	ctx := t.Context()
+	set := func(name, value string) error {
+		return s.Alter(ctx, "env-fake", "workers", map[string]string{name: value}, nil)
+	}
+	// Kafka would keep settings for groups that don't exist.
+	wantCode(t, set("share.auto.offset.reset", "earliest"), CodeGroupNotFound, "")
+
+	c, err := kgo.NewClient(kgo.SeedBrokers(s.conns.clusters.managed[0].BootstrapServers...),
+		kgo.ShareGroup("workers"), kgo.ConsumeTopics("orders"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	go c.PollFetches(ctx)
+	var g kafka.Group
+	for range 100 {
+		g, err = s.Get(ctx, "env-fake", "workers")
+		if err == nil && len(g.Offsets) == 2 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if err != nil || !g.Share() || len(g.Members) != 1 || len(g.Offsets) != 2 {
+		t.Fatalf("got %+v, %v", g, err)
+	}
+	if p, err := s.List(ctx, "env-fake", GroupQuery{Topic: "orders"}); err != nil || p.Total != 3 {
+		t.Errorf("got %+v, %v", p, err)
+	}
+	if err := set("share.auto.offset.reset", "earliest"); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, set("consumer.session.timeout.ms", "50000"), CodeInvalid, "value")
+
+	wantCode(t, set(kafka.DeadLetterTopic, "dlq.missing"), CodeInvalid, "value")
+
+	first := kafka.Reset{To: kafka.ResetEarliest}
+	_, err = s.Reset(ctx, "env-fake", "workers", first, "workers")
+	wantCode(t, err, CodeGroupActive, "")
+	c.Close()
+	for range 100 {
+		if g, err = s.Get(ctx, "env-fake", "workers"); err == nil && g.Empty() {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	_, err = s.Reset(ctx, "env-fake", "workers", first, "worker")
+	wantCode(t, err, CodeInvalid, "confirm")
+	if changes, err := s.Reset(ctx, "env-fake", "workers", first, "workers"); err != nil || len(changes) != 2 {
+		t.Fatalf("got %+v, %v", changes, err)
+	}
+	if g, err = s.Get(ctx, "env-fake", "workers"); err != nil {
+		t.Fatal(err)
+	}
+	if lag, known := g.Lag(); lag != 20 || !known {
+		t.Errorf("lag %d, %v", lag, known)
+	}
+	if err := s.Delete(ctx, "env-fake", "workers", "workers"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.Get(ctx, "env-fake", "workers")
+	wantCode(t, err, CodeGroupNotFound, "")
+}

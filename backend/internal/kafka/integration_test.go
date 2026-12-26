@@ -76,8 +76,11 @@ func startKafka(t *testing.T) func(port string) string {
 			"KAFKA_AUTHORIZER_CLASS_NAME":                      "org.apache.kafka.metadata.authorizer.StandardAuthorizer",
 			"KAFKA_SUPER_USERS":                                "User:ANONYMOUS;User:admin",
 			// A single broker can't hold the usual three copies.
-			"KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR": "1",
-			"KAFKA_TRANSACTION_STATE_LOG_MIN_ISR":            "1",
+			"KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR":         "1",
+			"KAFKA_TRANSACTION_STATE_LOG_MIN_ISR":                    "1",
+			"KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR": "1",
+			"KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR":            "1",
+			"KAFKA_SHARE_COORDINATOR_STATE_TOPIC_NUM_PARTITIONS":     "1",
 			// Kafka creates these with 50 partitions on first use, which takes
 			// long on a small CI machine.
 			"KAFKA_OFFSETS_TOPIC_NUM_PARTITIONS":         "1",
@@ -110,6 +113,7 @@ func TestRealKafka(t *testing.T) {
 	t.Run("topics", func(t *testing.T) { testTopics(t, server) })
 	t.Run("messages", func(t *testing.T) { testMessages(t, server) })
 	t.Run("groups", func(t *testing.T) { testGroups(t, server) })
+	t.Run("share groups", func(t *testing.T) { testShareGroups(t, server) })
 	t.Run("produce", func(t *testing.T) { testProduce(t, server) })
 	t.Run("acls", func(t *testing.T) { testACLs(t, server) })
 }
@@ -548,6 +552,176 @@ func testGroups(t *testing.T, server func(string) string) {
 		t.Fatal(err)
 	}
 	if _, err := cl.Group(ctx, "next-app"); !errors.Is(err, kerr.GroupIDNotFound) {
+		t.Errorf("deleted group: %v", err)
+	}
+}
+
+func testShareGroups(t *testing.T, server func(string) string) {
+	t.Parallel()
+	c := cluster.Cluster{BootstrapServers: []string{server("9092")}}
+	p := NewPool()
+	defer p.Close()
+	cl, err := p.Get(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	for name, configs := range map[string]map[string]string{"queue": nil, "dlq.queue": {"errors.deadletterqueue.group.enable": "true"}} {
+		if err := cl.CreateTopic(ctx, NewTopic{Name: name, Partitions: 1, Replication: 1, Configs: configs}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	workers := Group{Name: "workers", Type: "share"}
+	if err := cl.AlterGroupConfigs(ctx, "workers", map[string]string{
+		"share.auto.offset.reset": "earliest", "errors.deadletterqueue.topic.name": "dlq.queue",
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	until(t, func() error {
+		configs, err := cl.GroupConfigs(ctx, workers)
+		if err != nil {
+			return err
+		}
+		for _, conf := range configs {
+			if !workers.HasSetting(conf.Name) {
+				t.Errorf("%s is not for share groups", conf.Name)
+			}
+			if conf.Name == "share.auto.offset.reset" && conf.Source == SourceGroup && *conf.Value == "earliest" && conf.Default != nil && *conf.Default == "latest" {
+				return nil
+			}
+		}
+		return fmt.Errorf("got %+v", configs)
+	})
+	if err := cl.AlterGroupConfigs(ctx, "workers", map[string]string{"share.auto.offset.reset": "sometimes"}, nil); !errors.Is(err, kerr.InvalidConfig) {
+		t.Errorf("got %v", err)
+	}
+
+	for topic, want := range map[string]string{"dlq.queue": "", "queue": "has to start with dlq.", "dlq.nope": "does not exist"} {
+		if got, err := cl.DeadLetterProblem(ctx, topic); err != nil || (got == "") != (want == "") || !strings.Contains(got, want) {
+			t.Errorf("%s: got %q, %v", topic, got, err)
+		}
+	}
+	producer, err := kgo.NewClient(append(clientOptions(c), kgo.DefaultProduceTopic("queue"))...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer producer.Close()
+	for i := range 10 {
+		producer.Produce(ctx, &kgo.Record{Key: fmt.Append(nil, i), Value: []byte("job")}, nil)
+	}
+	if err := producer.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	// Two consumers on one partition. One accepts everything except offset 3.
+	join := func() *kgo.Client {
+		consumer, err := kgo.NewClient(append(clientOptions(c), kgo.ShareGroup("workers"), kgo.ConsumeTopics("queue"))...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(consumer.Close)
+		return consumer
+	}
+	first := join()
+	for read := 0; read < 10; {
+		if ctx.Err() != nil {
+			t.Fatal("the share group did not read everything")
+		}
+		first.PollFetches(ctx).EachRecord(func(r *kgo.Record) {
+			read++
+			status := kgo.AckAccept
+			if r.Offset == 3 {
+				status = kgo.AckReject
+			}
+			r.Ack(status)
+		})
+	}
+	if err := first.FlushAcks(ctx); err != nil {
+		t.Fatal(err)
+	}
+	second := join()
+	go second.PollFetches(ctx)
+	until(t, func() error {
+		groups, err := cl.Groups(ctx)
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(groups, func(g Group) bool { return g.Name == "workers" })
+		if i < 0 {
+			return errors.New("the share group is not in the list")
+		}
+		g := groups[i]
+		total, known := g.Lag()
+		if g.Err != nil || !g.Share() || g.State != "Stable" || len(g.Members) != 2 || !known || total != 0 || len(g.Offsets) != 1 {
+			return fmt.Errorf("got %+v, lag %d", g, total)
+		}
+		for _, m := range g.Members {
+			if len(m.Assigned) != 1 || m.Assigned[0].Topic != "queue" {
+				return fmt.Errorf("assigned %+v", m)
+			}
+		}
+		if o := g.Offsets[0]; o.Committed == nil || *o.Committed < 3 || o.End == nil || *o.End != 10 {
+			return fmt.Errorf("start %d, end %d", *o.Committed, *o.End)
+		}
+		return nil
+	})
+
+	changes, err := cl.PlanReset(ctx, "workers", Reset{To: ResetOffset, Offset: 6})
+	if err != nil || len(changes) != 1 || *changes[0].Current < 3 || changes[0].New != 6 {
+		t.Fatalf("got %+v, %v", changes, err)
+	}
+	if err := cl.CommitOffsets(ctx, "workers", changes); !errors.Is(err, kerr.NonEmptyGroup) {
+		t.Errorf("an active group took new offsets: %v", err)
+	}
+	first.Close()
+	second.Close()
+	until(t, func() error {
+		if g, err := cl.Group(ctx, "workers"); err != nil || !g.Empty() {
+			return fmt.Errorf("state %s, %v", g.State, err)
+		}
+		return nil
+	})
+	if err := cl.CommitOffsets(ctx, "workers", changes); err != nil {
+		t.Fatal(err)
+	}
+	if g, err := cl.Group(ctx, "workers"); err != nil || len(g.Offsets) != 1 || *g.Offsets[0].Lag != 4 {
+		t.Errorf("after the reset: %+v, %v", g, err)
+	}
+
+	// Messages that a consumer has but did not confirm still count as lag.
+	third := join()
+	if n := third.PollFetches(ctx).NumRecords(); n != 4 {
+		t.Errorf("read %d messages after the reset", n)
+	}
+	if g, err := cl.Group(ctx, "workers"); err != nil || len(g.Offsets) != 1 || *g.Offsets[0].Lag != 4 {
+		t.Errorf("while reading: %+v, %v", g, err)
+	}
+	third.Close()
+	until(t, func() error {
+		if g, err := cl.Group(ctx, "workers"); err != nil || !g.Empty() {
+			return fmt.Errorf("state %s, %v", g.State, err)
+		}
+		return nil
+	})
+
+	// The rejected message is a dead letter without its content.
+	until(t, func() error {
+		letters, err := cl.ReadAt(ctx, "dlq.queue", []Position{{Partition: 0, Offset: 0}})
+		if err != nil || len(letters) != 1 {
+			return fmt.Errorf("got %+v, %v", letters, err)
+		}
+		m := letters[0]
+		if f := m.Failure; f == nil || f.Topic != "queue" || f.Offset == nil || *f.Offset != 3 || f.Consumer != "workers" || f.Error == "" || !m.WithoutContent() {
+			return fmt.Errorf("got %+v", f)
+		}
+		return nil
+	})
+
+	if err := cl.DeleteGroup(ctx, "workers"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cl.Group(ctx, "workers"); !errors.Is(err, kerr.GroupIDNotFound) {
 		t.Errorf("deleted group: %v", err)
 	}
 }

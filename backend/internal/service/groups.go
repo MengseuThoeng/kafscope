@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -15,7 +16,7 @@ import (
 	"github.com/MengseuThoeng/kafscope/backend/internal/kafka"
 )
 
-// Groups reads consumer groups and changes their offsets.
+// Groups reads consumer and share groups, and changes their offsets.
 type Groups struct {
 	conns *Connections
 	// all keeps the groups of each cluster briefly, so that several open pages
@@ -119,6 +120,58 @@ func (s *Groups) Get(ctx context.Context, id, group string) (kafka.Group, error)
 	return read(ctx, s.conns, id, "", func(ctx context.Context, cl *kafka.Client) (kafka.Group, error) {
 		g, err := cl.Group(ctx, group)
 		return g, groupError(group, err)
+	})
+}
+
+// Configs returns the settings that Kafka keeps for a group.
+func (s *Groups) Configs(ctx context.Context, id, group string) ([]kafka.Config, error) {
+	return read(ctx, s.conns, id, "", func(ctx context.Context, cl *kafka.Client) ([]kafka.Config, error) {
+		g, err := cl.Group(ctx, group)
+		if err != nil {
+			return nil, groupError(group, err)
+		}
+		return cl.GroupConfigs(ctx, g)
+	})
+}
+
+// Alter changes the settings in set, and returns those in reset to the default.
+func (s *Groups) Alter(ctx context.Context, id, group string, set map[string]string, reset []string) error {
+	e := &account.Event{Action: "group.settings", Target: group, Details: settingsText(set, reset)}
+	return s.conns.write(ctx, id, e, func(ctx context.Context, cl *kafka.Client) error {
+		if len(set)+len(reset) == 0 {
+			return &Error{Code: CodeInvalid, Message: "Change at least one setting."}
+		}
+		// Kafka would keep settings for a group that does not exist.
+		g, err := cl.Group(ctx, group)
+		if err != nil {
+			return groupError(group, err)
+		}
+		for _, name := range slices.AppendSeq(slices.Clone(reset), maps.Keys(set)) {
+			if !g.HasSetting(name) {
+				return &Error{Code: CodeInvalid, Field: "value", Message: fmt.Sprintf("%s is not a setting for this type of group.", name)}
+			}
+		}
+		if topic := set[kafka.DeadLetterTopic]; topic != "" {
+			problem, err := cl.DeadLetterProblem(ctx, topic)
+			if err != nil {
+				return err
+			}
+			if problem != "" {
+				return &Error{Code: CodeInvalid, Field: "value", Message: problem}
+			}
+		}
+		err = cl.AlterGroupConfigs(ctx, group, set, reset)
+		if errors.Is(err, kerr.InvalidConfig) || errors.Is(err, kerr.InvalidRequest) {
+			return &Error{Code: CodeInvalid, Field: "value", Message: kafka.Explain(err)}
+		}
+		if err != nil {
+			return err
+		}
+		await(ctx, func(ctx context.Context) bool {
+			configs, err := cl.GroupConfigs(ctx, g)
+			return err == nil && applied(configs, kafka.SourceGroup, set, reset)
+		})
+		return nil
 	})
 }
 

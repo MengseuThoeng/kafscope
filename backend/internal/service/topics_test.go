@@ -127,7 +127,7 @@ func TestAlterIsVisibleAtOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return !applied(configs, nil, []string{"retention.ms"})
+		return !applied(configs, kafka.SourceTopic, nil, []string{"retention.ms"})
 	}
 	start := time.Now()
 	if err := s.Alter(ctx, "env-fake", "orders", map[string]string{"retention.ms": "5000"}, nil); err != nil || !isSet() {

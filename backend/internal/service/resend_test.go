@@ -95,3 +95,21 @@ func TestResend(t *testing.T) {
 	_, err = s.Resend(ctx, c.ID, "orders.DLT", all)
 	wantCode(t, err, CodeReadOnly, "")
 }
+
+// Sending these back would put an empty message into the topic.
+func TestResendWithoutContent(t *testing.T) {
+	_, conns, _ := setupKafka(t, kfake.SeedTopics(1, "orders", "other", "dlq.orders"))
+	s, ctx := NewMessages(conns), t.Context()
+	sent, err := s.Send(ctx, "env-fake", "dlq.orders", kafka.Outgoing{Headers: []kafka.OutHeader{
+		{Key: "__dlq.errors.topic", Value: []byte("orders")}, {Key: "__dlq.errors.offset", Value: []byte("3")},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, to := range []string{"", "other"} {
+		r, err := s.Resend(ctx, "env-fake", "dlq.orders", Resend{To: to, Messages: []kafka.Position{{Partition: sent.Partition, Offset: sent.Offset}}})
+		if err != nil || len(r.Targets) != 0 || len(r.NotSent) != 1 || !strings.Contains(r.NotSent[0].Reason, "copy.record.enable") {
+			t.Errorf("to %q: got %+v, %v", to, r, err)
+		}
+	}
+}

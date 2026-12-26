@@ -14,7 +14,7 @@ import (
 type groupResponse struct {
 	Name  string `json:"name"`
 	State string `json:"state"`
-	// Type is "classic" or "consumer", or empty if unknown.
+	// Type is "classic", "consumer" or "share", or empty if unknown.
 	Type         string `json:"type"`
 	ProtocolType string `json:"protocolType"`
 	// Coordinator is null if unknown.
@@ -176,6 +176,19 @@ func groupRoutes(r chi.Router, s *service.Groups) {
 			return nil, err
 		}
 		return nil, s.Delete(r.Context(), id, group, req.Confirm)
+	}))
+	r.Get("/{id}/groups/{group}/configs", handle(http.StatusOK, func(r *http.Request) (any, error) {
+		id, group := ids(r)
+		configs, err := s.Configs(r.Context(), id, group)
+		return toConfigs(configs), err
+	}))
+	r.Patch("/{id}/groups/{group}/configs", handle(http.StatusNoContent, func(r *http.Request) (any, error) {
+		id, group := ids(r)
+		var req alterRequest
+		if err := readJSON(r, &req); err != nil {
+			return nil, err
+		}
+		return nil, s.Alter(r.Context(), id, group, req.Set, req.Reset)
 	}))
 	r.Post("/{id}/groups/{group}/reset/preview", handle(http.StatusOK, func(r *http.Request) (any, error) {
 		id, group := ids(r)

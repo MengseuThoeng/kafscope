@@ -231,18 +231,19 @@ func (s *Topics) Alter(ctx context.Context, id, topic string, set map[string]str
 		}
 		await(ctx, func(ctx context.Context) bool {
 			configs, err := cl.TopicConfigs(ctx, topic)
-			return err == nil && applied(configs, set, reset)
+			return err == nil && applied(configs, kafka.SourceTopic, set, reset)
 		})
 		return nil
 	})
 }
 
-func applied(configs []kafka.Config, set map[string]string, reset []string) bool {
+// applied is true once the settings, which come from source, are as asked.
+func applied(configs []kafka.Config, source kafka.Source, set map[string]string, reset []string) bool {
 	for _, c := range configs {
-		if want, ok := set[c.Name]; ok && (c.Source != kafka.SourceTopic || c.Value != nil && *c.Value != want) {
+		if want, ok := set[c.Name]; ok && (c.Source != source || c.Value != nil && *c.Value != want) {
 			return false
 		}
-		if c.Source == kafka.SourceTopic && slices.Contains(reset, c.Name) {
+		if c.Source == source && slices.Contains(reset, c.Name) {
 			return false
 		}
 	}

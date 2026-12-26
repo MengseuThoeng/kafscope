@@ -12,14 +12,14 @@ import (
 	"github.com/twmb/franz-go/pkg/kerr"
 )
 
-// Group is a consumer group with its members and how far behind it is.
+// Group is a consumer or share group with its members and how far behind it is.
 type Group struct {
 	Name string
 	// State is Stable, Empty, PreparingRebalance, CompletingRebalance or Dead
 	// for classic groups, and Stable, Empty, Assigning, Reconciling or Dead for
 	// groups that use the newer consumer protocol (KIP-848).
 	State string
-	// Type is "classic" or "consumer", or empty if the cluster did not say.
+	// Type is "classic", "consumer" or "share", or empty if the cluster did not say.
 	Type string
 	// ProtocolType is "consumer" for consumers and "connect" for Kafka Connect.
 	ProtocolType string
@@ -52,14 +52,17 @@ type TopicPartitions struct {
 type GroupOffset struct {
 	Topic     string
 	Partition int32
-	// Committed is nil if the group has not committed an offset here yet.
+	// Committed is nil if the group has not committed an offset here yet. For a
+	// share group it is the start: every message before it is done. Kafka moves it
+	// late, so some after it can be done too, and only Lag is exact.
 	Committed *int64
 	// End is the offset the next message gets, or nil if unknown.
 	End *int64
 	// Lag is the number of messages the group has yet to read, or nil if
-	// unknown.
+	// unknown. In a share group it leaves out those after the start that are done.
 	Lag *int64
-	// Member is the ID of the member that reads the partition, or empty.
+	// Member is the ID of the member that reads the partition, or empty. It is
+	// always empty for share groups, where several can read it.
 	Member string
 }
 
@@ -80,8 +83,8 @@ func (g Group) Lag() (total int64, known bool) {
 // its offsets can change.
 func (g Group) Empty() bool { return g.State == "Empty" }
 
-// Groups reads all consumer groups, or only the ones named, sorted by name.
-// Share and streams groups are left out: they keep offsets differently.
+// Groups reads all consumer and share groups, or only the ones named, sorted by
+// name. Streams groups are left out.
 func (c *Client) Groups(ctx context.Context, names ...string) ([]Group, error) {
 	listed, err := c.adm.ListGroups(ctx)
 	if se, ok := errors.AsType[*kadm.ShardErrors](err); err != nil && (!ok || se.AllFailed) {
@@ -89,7 +92,7 @@ func (c *Client) Groups(ctx context.Context, names ...string) ([]Group, error) {
 	}
 	if len(names) == 0 {
 		for _, g := range listed {
-			if g.GroupType == "" || g.GroupType == "classic" || g.GroupType == "consumer" {
+			if g.GroupType == "" || g.GroupType == "classic" || g.GroupType == "consumer" || g.GroupType == typeShare {
 				names = append(names, g.Group)
 			}
 		}
@@ -97,14 +100,33 @@ func (c *Client) Groups(ctx context.Context, names ...string) ([]Group, error) {
 	if len(names) == 0 {
 		return []Group{}, nil
 	}
-	lags, err := c.adm.Lag(ctx, names...)
-	if err != nil {
-		return nil, err
+	var shared, consumers []string
+	for _, name := range names {
+		if listed[name].GroupType == typeShare {
+			shared = append(shared, name)
+		} else {
+			consumers = append(consumers, name)
+		}
 	}
-	groups := make([]Group, 0, len(lags))
-	for _, l := range lags.Sorted() {
-		groups = append(groups, toGroup(l, listed[l.Group].GroupType))
+	groups := make([]Group, 0, len(names))
+	// Without names, kadm would read all groups.
+	if len(consumers) > 0 {
+		lags, err := c.adm.Lag(ctx, consumers...)
+		if err != nil {
+			return nil, err
+		}
+		for _, l := range lags {
+			groups = append(groups, toGroup(l, listed[l.Group].GroupType))
+		}
 	}
+	if len(shared) > 0 {
+		more, err := c.shareGroups(ctx, shared)
+		if err != nil {
+			return nil, err
+		}
+		groups = append(groups, more...)
+	}
+	slices.SortFunc(groups, func(a, b Group) int { return cmp.Compare(a.Name, b.Name) })
 	return groups, nil
 }
 
@@ -217,8 +239,8 @@ func (e *OfflinePartitionError) Unwrap() error { return e.Err }
 // between the first offset of a partition and the next one. A shift leaves out
 // partitions without a committed offset, because there is nothing to move.
 func (c *Client) PlanReset(ctx context.Context, group string, r Reset) ([]OffsetChange, error) {
-	committed, err := c.adm.FetchOffsets(ctx, group)
-	if err = cmp.Or(err, committed.Error()); err != nil {
+	committed, err := c.groupOffsets(ctx, group)
+	if err != nil {
 		return nil, err
 	}
 	var topics []string
@@ -314,6 +336,15 @@ func (c *Client) CommitOffsets(ctx context.Context, group string, changes []Offs
 	offsets := kadm.Offsets{}
 	for _, ch := range changes {
 		offsets.Add(kadm.Offset{Topic: ch.Topic, Partition: ch.Partition, At: ch.New, LeaderEpoch: -1})
+	}
+	// Never guess: a commit to a share group's name could create another group.
+	share, err := c.isShare(ctx, group)
+	if err != nil {
+		return err
+	}
+	if share {
+		resp, err := c.adm.AlterShareGroupOffsets(ctx, group, offsets)
+		return cmp.Or(err, resp.Error())
 	}
 	resp, err := c.adm.CommitOffsets(ctx, group, offsets)
 	return cmp.Or(err, resp.Error())

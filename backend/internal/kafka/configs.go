@@ -18,6 +18,7 @@ const (
 	SourceDynamicBroker  Source = "dynamic_broker"  // set for one broker while running
 	SourceDynamicCluster Source = "dynamic_cluster" // set for all brokers while running
 	SourceTopic          Source = "topic"
+	SourceGroup          Source = "group"
 	SourceOther          Source = "other"
 )
 
@@ -27,7 +28,7 @@ type Config struct {
 	Value     *string
 	Sensitive bool
 	Source    Source
-	// Default is the value that applies when a topic does not set its own. It is
+	// Default is the value that applies when a topic or group does not set its own. It is
 	// nil if Kafka did not tell, as for retention.ms, which brokers usually work
 	// out from log.retention.hours.
 	Default *string
@@ -62,7 +63,7 @@ func toConfig(c kadm.Config) Config {
 		out.Value = nil // Kafka already leaves it out, this makes sure
 	}
 	for _, syn := range c.Synonyms {
-		if syn.Source != kmsg.ConfigSourceDynamicTopicConfig {
+		if syn.Source != kmsg.ConfigSourceDynamicTopicConfig && syn.Source != kmsg.ConfigSourceGroupConfig {
 			if !c.Sensitive {
 				out.Default = syn.Value
 			}
@@ -80,6 +81,8 @@ func toConfig(c kadm.Config) Config {
 		out.Source = SourceDynamicCluster
 	case kmsg.ConfigSourceDynamicTopicConfig:
 		out.Source = SourceTopic
+	case kmsg.ConfigSourceGroupConfig:
+		out.Source = SourceGroup
 	}
 	return out
 }
