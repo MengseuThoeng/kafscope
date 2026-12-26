@@ -2,6 +2,10 @@
 
 Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
 
+## Unreleased
+
+- Long header values in the message panel wrap between words, not inside them.
+
 ## 0.12.0 - 2026-12-26
 
 - **Share groups**, where several consumers take messages from the same partition like workers on a queue: see their members, lag and history, set alerts, reset and delete them.

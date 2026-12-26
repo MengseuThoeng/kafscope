@@ -139,7 +139,7 @@ export function MessagePanel({ clusterId, topic, message, onPrevious, onNext, on
                     // The same header can appear more than once.
                     <div key={i} className="contents">
                       <dt className="text-muted-foreground">{h.key}</dt>
-                      <dd className="break-all">{h.value ? (h.value.text ?? h.value.base64) : 'null'}</dd>
+                      <dd className="wrap-anywhere">{h.value ? (h.value.text ?? h.value.base64) : 'null'}</dd>
                     </div>
                   ))}
                 </dl>
