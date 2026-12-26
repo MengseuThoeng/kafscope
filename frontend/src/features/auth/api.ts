@@ -7,8 +7,8 @@ export type Role = 'none' | 'viewer' | 'editor' | 'admin'
 export const roles: Record<Role, { label: string; hint: string }> = {
   none: { label: 'No access', hint: "Doesn't see the clusters at all." },
   viewer: { label: 'Viewer', hint: 'Sees everything in the clusters, including messages, and can export them.' },
-  editor: { label: 'Editor', hint: 'Also sends messages, and changes topics, consumer groups, connectors and alerts.' },
-  admin: { label: 'Admin', hint: 'Also manages cluster connections, users and notifications, and reads the audit log.' },
+  editor: { label: 'Editor', hint: 'Also sends messages, and changes topics, consumer groups, schemas, connectors and alerts.' },
+  admin: { label: 'Admin', hint: 'Also changes ACLs, manages cluster connections, users and notifications, and reads the audit log.' },
 }
 
 export interface User {
@@ -18,6 +18,8 @@ export interface User {
   role: Role
   /** The roles on single clusters, by ID. An admin has none. */
   clusters?: Record<string, Role>
+  /** Signs in with single sign-on, so there is no password here. */
+  sso?: boolean
 }
 
 export interface ListedUser extends User {
@@ -30,6 +32,10 @@ export interface Session {
   login: boolean
   /** Null if nobody is signed in. */
   user: User | null
+  /** Null if it is not set up. With `groups`, the groups of the provider decide about roles. */
+  sso?: { name: string; groups: boolean } | null
+  /** False if nobody can sign in with a password. */
+  password?: boolean
 }
 
 export const sessionQuery = queryOptions({
@@ -81,11 +87,14 @@ export function useStartSession(path: '/session' | '/setup') {
   })
 }
 
+/** Keeps how one can sign in. */
+export const signedOut = (old?: Session): Session => ({ ...old, login: true, user: null })
+
 export function useSignOut() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: () => api<void>('/session', { method: 'DELETE' }),
-    onSuccess: () => client.setQueryData(sessionQuery.queryKey, { login: true, user: null }),
+    onSuccess: () => client.setQueryData(sessionQuery.queryKey, signedOut),
   })
 }
 

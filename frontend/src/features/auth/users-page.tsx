@@ -150,6 +150,7 @@ function UserList({ me, onEdit }: { me?: string; onEdit: (user: ListedUser) => v
                 <td className="font-medium break-all">
                   {u.name}
                   {u.id === me && <span className="ml-2 text-xs font-normal text-muted-foreground">You</span>}
+                  {u.sso && <p className="mt-0.5 text-xs font-normal text-muted-foreground">Single sign-on</p>}
                 </td>
                 <td className="min-w-40">
                   <span title={roles[u.role].hint}>{roles[u.role].label}</span>
@@ -193,7 +194,11 @@ function UserList({ me, onEdit }: { me?: string; onEdit: (user: ListedUser) => v
       {removing && (
         <ConfirmDialog
           title={`Remove ${removing.name}?`}
-          description="They are signed out at once and can't sign in anymore. What they did stays in the audit log."
+          description={
+            removing.sso
+              ? 'They are signed out at once, but can come back with single sign-on as a new user. To keep them out, remove their access there. What they did stays in the audit log.'
+              : "They are signed out at once and can't sign in anymore. What they did stays in the audit log."
+          }
           action="Remove user"
           pending={remove.isPending}
           error={remove.error?.message}
@@ -219,6 +224,8 @@ function randomPassword() {
 
 function UserDialog({ user, onClose }: { user?: ListedUser; onClose: () => void }) {
   const save = useSaveUser()
+  const { data: session } = useQuery({ ...sessionQuery, enabled: false })
+  const groupsDecide = !!user?.sso && !!session?.sso?.groups
   const [username, setUsername] = useState('')
   const [role, setRole] = useState<Role>(user?.role ?? 'viewer')
   const [onClusters, setOnClusters] = useState<Record<string, Role>>(user?.clusters ?? {})
@@ -250,9 +257,13 @@ function UserDialog({ user, onClose }: { user?: ListedUser; onClose: () => void 
             )}
           </Field>
         )}
-        <Field label="Role" hint={roles[role].hint} error={errorFor('role')}>
+        <Field
+          label="Role"
+          hint={groupsDecide ? `Comes from their groups in ${session?.sso?.name} each time they sign in.` : roles[role].hint}
+          error={errorFor('role')}
+        >
           {(control) => (
-            <Select {...control} value={role} onChange={(e) => setRole(e.target.value as Role)}>
+            <Select {...control} disabled={groupsDecide} value={role} onChange={(e) => setRole(e.target.value as Role)}>
               {Object.entries(roles).map(([value, { label }]) => (
                 <option key={value} value={value}>
                   {label}
@@ -264,33 +275,35 @@ function UserDialog({ user, onClose }: { user?: ListedUser; onClose: () => void 
         {role !== 'admin' && (
           <ClusterRoles value={onClusters} onChange={setOnClusters} error={errorFor('clusters')} />
         )}
-        <Field
-          label={user ? 'New password' : 'Password'}
-          hint={
-            user
-              ? 'Leave empty to keep the password. A new one signs them out everywhere.'
-              : 'At least 12 characters. Pass it on safely, and ask them to change it after signing in.'
-          }
-          error={errorFor('password')}
-        >
-          {(control) => (
-            <div className="flex gap-2">
-              {/* Shown as typed, because it has to be passed on. */}
-              <Input
-                {...control}
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                className="font-mono text-[13px]"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-              <Button variant="outline" onClick={() => setPassword(randomPassword())}>
-                Generate
-              </Button>
-            </div>
-          )}
-        </Field>
+        {!user?.sso && (
+          <Field
+            label={user ? 'New password' : 'Password'}
+            hint={
+              user
+                ? 'Leave empty to keep the password. A new one signs them out everywhere.'
+                : 'At least 12 characters. Pass it on safely, and ask them to change it after signing in.'
+            }
+            error={errorFor('password')}
+          >
+            {(control) => (
+              <div className="flex gap-2">
+                {/* Shown as typed, because it has to be passed on. */}
+                <Input
+                  {...control}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  className="font-mono text-[13px]"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                <Button variant="outline" onClick={() => setPassword(randomPassword())}>
+                  Generate
+                </Button>
+              </div>
+            )}
+          </Field>
+        )}
         {save.error && !field && (
           <p role="alert" className="text-destructive">
             {save.error.message}

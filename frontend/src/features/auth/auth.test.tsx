@@ -194,3 +194,42 @@ test('shows the audit log in words', async () => {
   screen.getByText('Login off')
   screen.getByText('2 entries')
 })
+
+test('offers single sign-on, and says what went wrong', async () => {
+  const session = { login: true, user: null, sso: { name: 'Acme', groups: true }, password: false }
+  startServer([cluster()], { 'GET /session': { body: session } })
+  const first = open('/c/c1/topics?search=a')
+  const link = await screen.findByRole('link', { name: 'Sign in with Acme' })
+  expect(link.getAttribute('href')).toBe('/api/v1/session/sso?to=%2Fc%2Fc1%2Ftopics%3Fsearch%3Da')
+  expect(screen.queryByLabelText('Password')).toBeNull()
+  first.unmount()
+
+  startServer([cluster()], { 'GET /session': { body: { ...session, password: true } } })
+  open('/?sso=domain')
+  await screen.findByText(/Your email address is not allowed here/)
+  expect(screen.getByRole('link', { name: 'Sign in with Acme' }).getAttribute('href')).toBe('/api/v1/session/sso?to=%2F')
+  screen.getByLabelText('Password')
+})
+
+test('users of single sign-on have no password, and a role from their groups', async () => {
+  const user = userEvent.setup()
+  const me = { id: 'u1', name: 'ann', role: 'admin', clusters: {}, sso: true }
+  const requests = startServer([cluster()], {
+    'GET /session': { body: { login: true, user: me, sso: { name: 'Acme', groups: true }, password: true } },
+    'GET /users': { body: [{ ...me, lastSeen: null }, { ...me, id: 'u2', name: 'bob', role: 'viewer', lastSeen: null }] },
+    'PATCH /users/u2': { body: {} },
+  })
+  open('/users')
+  await user.click(await screen.findByRole('button', { name: 'Edit bob' }))
+  const dialog = within(screen.getByRole('dialog'))
+  expect(dialog.getByLabelText<HTMLSelectElement>('Role').disabled).toBe(true)
+  dialog.getByText('Comes from their groups in Acme each time they sign in.')
+  expect(dialog.queryByLabelText('New password')).toBeNull()
+  await user.selectOptions(await dialog.findByLabelText('Role on Local'), 'Editor')
+  await user.click(dialog.getByRole('button', { name: 'Save changes' }))
+  expect(requests.find((r) => r.route === 'PATCH /users/u2')!.body).toEqual({ role: 'viewer', clusters: { c1: 'editor' } })
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await user.click(screen.getByRole('button', { name: 'Account: ann' }))
+  await screen.findByRole('menuitem', { name: 'Sign out' })
+  expect(screen.queryByRole('menuitem', { name: 'Change password' })).toBeNull()
+})

@@ -53,10 +53,12 @@ export function AccountMenu() {
             )}
             {user && (
               <>
-                <DropdownMenu.Item className={itemClass} onSelect={() => setChanging(true)}>
-                  <KeyRound />
-                  Change password
-                </DropdownMenu.Item>
+                {!user.sso && (
+                  <DropdownMenu.Item className={itemClass} onSelect={() => setChanging(true)}>
+                    <KeyRound />
+                    Change password
+                  </DropdownMenu.Item>
+                )}
                 <DropdownMenu.Item className={itemClass} onSelect={() => signOut.mutate()}>
                   <LogOut />
                   Sign out
