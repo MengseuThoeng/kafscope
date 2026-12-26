@@ -1,5 +1,5 @@
 import type { Cluster } from '@/features/clusters/api'
-import { Bell, Cable, Layers, MessageSquareText, Server, Users } from 'lucide-react'
+import { Bell, Braces, Cable, Layers, MessageSquareText, Server, Users } from 'lucide-react'
 
 /** `key` is the letter that follows `g` in the shortcut. */
 const items = [
@@ -8,9 +8,12 @@ const items = [
   { page: 'consumers', label: 'Consumers', icon: Users, key: 'c' },
   { page: 'alerts', label: 'Alerts', icon: Bell, key: 'a' },
   { page: 'messages', label: 'Messages', icon: MessageSquareText, key: 'm' },
+  { page: 'schemas', label: 'Schemas', icon: Braces, key: 's' },
   { page: 'connect', label: 'Connect', icon: Cable, key: 'k' },
 ] as const
 
-/** Connect only shows up for clusters that have it. */
+/** Schemas and Connect only show up for clusters that have them. */
 export const navItems = (cluster: Cluster | undefined) =>
-  items.filter(({ page }) => page !== 'connect' || !!cluster?.connect.length)
+  items.filter(({ page }) =>
+    page === 'connect' ? !!cluster?.connect.length : page === 'schemas' ? !!cluster?.schemaRegistry.url : true,
+  )

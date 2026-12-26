@@ -1,6 +1,6 @@
 import { Command } from 'cmdk'
 import { useQuery } from '@tanstack/react-query'
-import { Database, MoonStar, Plus, ScrollText, Search, Rows3, Settings2, Sun, UserCog, Users } from 'lucide-react'
+import { Braces, Database, MoonStar, Plus, ScrollText, Search, Rows3, Settings2, Sun, UserCog, Users } from 'lucide-react'
 import { Dialog } from 'radix-ui'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
@@ -9,6 +9,7 @@ import { clustersQuery } from '@/features/clusters/api'
 import { ClusterMark } from '@/features/clusters/cluster-label'
 import { clusterPath, useCurrentCluster } from '@/features/clusters/current-cluster'
 import { groupsQuery } from '@/features/consumers/api'
+import { schemasQuery } from '@/features/schemas/api'
 import { topicsQuery } from '@/features/topics/api'
 import { toggleTheme, useTheme } from '@/lib/theme'
 import { navItems } from './nav'
@@ -41,8 +42,13 @@ export function CommandPalette({ open, onOpenChange }: Props) {
     enabled: open && !!current && search.length > 1,
     refetchInterval: false,
   })
+  const schemas = useQuery({
+    ...schemasQuery(current?.id ?? '', { search, pageSize: 4 }),
+    enabled: open && !!current?.schemaRegistry.url && search.length > 1,
+  })
   const found = search.length > 1 ? (topics.data?.topics ?? []) : []
   const foundGroups = search.length > 1 ? (groups.data?.groups ?? []) : []
+  const foundSchemas = search.length > 1 ? (schemas.data?.schemas ?? []) : []
 
   const run = (action: () => void) => () => {
     onOpenChange(false)
@@ -71,7 +77,7 @@ export function CommandPalette({ open, onOpenChange }: Props) {
               <Command.Input
                 value={text}
                 onValueChange={setText}
-                placeholder="Go to a topic, group or page, or run a command"
+                placeholder="Go to a topic, group, schema or page, or run a command"
                 className="h-11 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
               />
             </div>
@@ -116,6 +122,19 @@ export function CommandPalette({ open, onOpenChange }: Props) {
                     <Users />
                     <span className="truncate font-mono text-[13px]">{g.name}</span>
                     <span className="ml-auto text-xs text-muted-foreground">Consumer group</span>
+                  </Command.Item>
+                ))}
+              {current &&
+                foundSchemas.map((s) => (
+                  <Command.Item
+                    key={s.subject}
+                    value={`Schema ${s.subject}`}
+                    className={itemClass}
+                    onSelect={run(() => void navigate(clusterPath(current.id, `schemas/${encodeURIComponent(s.subject)}`)))}
+                  >
+                    <Braces />
+                    <span className="truncate font-mono text-[13px]">{s.subject}</span>
+                    <span className="ml-auto text-xs text-muted-foreground">Schema</span>
                   </Command.Item>
                 ))}
               {clusters

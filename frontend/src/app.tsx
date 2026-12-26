@@ -20,6 +20,9 @@ import { ConsumersPage } from '@/features/consumers/consumers-page'
 import { GroupPage } from '@/features/consumers/group-page'
 import { MessagesPage } from '@/features/messages/messages-page'
 import { TopicMessagesPage } from '@/features/messages/topic-messages-page'
+import { NewSchemaPage, NewVersionPage } from '@/features/schemas/schema-form'
+import { SchemaPage } from '@/features/schemas/schema-page'
+import { SchemasPage } from '@/features/schemas/schemas-page'
 import { TopicPage } from '@/features/topics/topic-page'
 import { TopicsPage } from '@/features/topics/topics-page'
 
@@ -60,12 +63,16 @@ export function App() {
             <Route path="users" element={<UsersPage />} />
             <Route path="audit" element={<AuditLogPage />} />
             <Route path="c/:clusterId/alerts" element={<AlertsPage />} />
-          <Route path="c/:clusterId/brokers" element={<BrokersPage />} />
+            <Route path="c/:clusterId/brokers" element={<BrokersPage />} />
             <Route path="c/:clusterId/brokers/:brokerId" element={<BrokerPage />} />
             <Route path="c/:clusterId/topics" element={<TopicsPage />} />
             <Route path="c/:clusterId/topics/:topic" element={<TopicPage />} />
             <Route path="c/:clusterId/consumers" element={<ConsumersPage />} />
             <Route path="c/:clusterId/consumers/:group" element={<GroupPage />} />
+            <Route path="c/:clusterId/schemas" element={<SchemasPage />} />
+            <Route path="c/:clusterId/schemas/:subject" element={<SchemaPage />} />
+            <Route path="c/:clusterId/schemas/:subject/new-version" element={<NewVersionPage />} />
+            <Route path="c/:clusterId/new-schema" element={<NewSchemaPage />} />
             <Route path="c/:clusterId/connect" element={<ConnectorsPage />} />
             <Route path="c/:clusterId/connect/new" element={<NewConnectorPage />} />
             <Route path="c/:clusterId/connect/:connect/:name" element={<ConnectorPage />} />

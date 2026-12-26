@@ -1,8 +1,9 @@
-import { Check, Copy } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { CopyButton, JsonText } from '@/components/json-text'
 import { Button } from '@/components/ui/button'
+import { schemaTypes } from '@/features/schemas/api'
 import { formatBytes } from '@/lib/format'
-import { formatJson, type Token } from '@/lib/json'
+import { formatJson } from '@/lib/json'
 import type { Data } from './api'
 
 /** One line for a table cell. */
@@ -14,17 +15,6 @@ export function DataPreview({ data }: { data: Data | null }) {
   // Only the start fits, and 8 KB in each of 1,000 rows would be slow.
   return <span className="font-mono text-[13px]">{text.slice(0, 300)}</span>
 }
-
-const colors: Record<Token['kind'], string | undefined> = {
-  key: undefined,
-  string: 'text-success',
-  literal: 'text-ring',
-  plain: 'text-muted-foreground',
-}
-// More coloured parts than this make the page slow.
-const maxTokens = 20_000
-
-const typeNames = { avro: 'Avro', protobuf: 'Protobuf', json: 'JSON Schema' }
 
 /** A zero byte and a small number, as at the start of data with a schema ID. */
 const looksEncoded = (data: Data) => data.size > 5 && data.base64?.startsWith('AA')
@@ -57,7 +47,7 @@ export function DataView({ label, data, none, hasRegistry }: Props) {
         {data && (
           <span className="text-xs text-muted-foreground">
             {formatBytes(data.size)}
-            {isDecoded && !raw && decoded.type && `, ${typeNames[decoded.type]} with schema ${decoded.schemaId}`}
+            {isDecoded && !raw && decoded.type && `, ${schemaTypes[decoded.type]} with schema ${decoded.schemaId}`}
             {showsBinary && ', binary, shown as Base64'}
           </span>
         )}
@@ -80,38 +70,9 @@ export function DataView({ label, data, none, hasRegistry }: Props) {
         <p className="text-muted-foreground">{data ? 'Empty' : none}</p>
       ) : (
         <pre className="rounded-md border bg-background p-3 font-mono text-[13px] leading-relaxed break-words whitespace-pre-wrap">
-          {!shown
-            ? plain
-            : shown.length > maxTokens
-              ? shown.map((t) => t.text).join('')
-              : shown.map((t, i) => (
-                  <span key={i} className={colors[t.kind]}>
-                    {t.text}
-                  </span>
-                ))}
+          {shown ? <JsonText tokens={shown} /> : plain}
         </pre>
       )}
     </section>
-  )
-}
-
-function CopyButton({ label, text }: { label: string; text: string }) {
-  const [copied, setCopied] = useState(false)
-  // Browsers only offer the clipboard on HTTPS and localhost.
-  if (!navigator.clipboard) return null
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={copied ? 'Copied' : `Copy ${label.toLowerCase()}`}
-      onClick={() => {
-        void navigator.clipboard.writeText(text).then(() => {
-          setCopied(true)
-          setTimeout(() => setCopied(false), 1500)
-        })
-      }}
-    >
-      {copied ? <Check /> : <Copy />}
-    </Button>
   )
 }

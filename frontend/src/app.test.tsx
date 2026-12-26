@@ -20,7 +20,7 @@ const open = (path = '/') =>
   )
 const heading = (name: string, level = 1) => screen.findByRole('heading', { level, name })
 const onCluster = (name: string) => screen.findByRole('button', { name: `Cluster: ${name}` })
-const searchBox = () => screen.findByPlaceholderText('Go to a topic, group or page, or run a command')
+const searchBox = () => screen.findByPlaceholderText('Go to a topic, group, schema or page, or run a command')
 
 test('starts on the first cluster and shows the server version', async () => {
   open()
