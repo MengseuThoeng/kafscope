@@ -2,7 +2,7 @@
 
 Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
 
-## Unreleased
+## 0.12.0 - 2026-12-26
 
 - **Share groups**, where several consumers take messages from the same partition like workers on a queue: see their members, lag and history, set alerts, reset and delete them.
 - **Settings of a group**: read and change them on the page of a share group, or of a group with the newer consumer protocol. For share groups they are also explained in words.
