@@ -131,5 +131,6 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] 19 Schemas page: versions, compare, compatibility, add and delete
 - [x] Release 0.9
 - [x] 20 ACLs: list, add with a review, remove, tabs on topics and groups
+- [x] Release 0.10
 
 Later, keep the design open for: single sign-on (next), share groups.
