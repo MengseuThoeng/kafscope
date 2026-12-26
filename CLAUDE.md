@@ -42,6 +42,8 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - Never cancel a fetch that Kafka is holding open: the client then closes the connection, and other requests on it fail. `fetchOnce` lets sent requests finish.
 - Consumer groups (`internal/kafka/groups.go`) get their lag from `kadm.Lag`, which covers both the classic and the newer consumer protocol. `service.Groups` caches the list per cluster for 5 seconds and clears it after every change.
 - Kafka only changes the offsets of a group without members. A reset is previewed first (`/reset/preview`), every new offset lies between the first and next offset of its partition, and the server checks the typed group name.
+- Share groups (`internal/kafka/share.go`) are in the same list, with type `share`. Offsets of the two kinds need different requests, so `isShare` asks before each read or change. Kafka moves their start offset late: only the lag is exact, and messages after the start can be done already. Several members read one partition, so `GroupOffset.Member` is empty.
+- Kafka takes any dead letter topic for a share group and silently drops messages it can't write there. `DeadLetterProblem` checks the prefix (`dlq.` by default), the topic and its setting. `WithoutContent` finds dead letters that only name the message. Never send those back: that would be an empty message.
 - ACLs (`internal/kafka/acls.go`) use Kafka's names, and `service.ACLs` joins those that only differ in their operation into one `ACLRule`. Only admins change them, because ACLs decide who gets at the data. `/acls/check` gives the warnings before a change. Kafka silently takes rules that never match, such as `orders-*` or a host name, so `checkRules` refuses them. Never let ANY or MATCH into a deletion (`ACL.codes`).
 - Sending (`internal/kafka/produce.go`) uses one producer per cluster, started on first use and closed with its client. Keys pick the partition as Kafka's Java producer does, acks are from all in-sync replicas, and it never creates topics or writes to internal ones.
 - Dead letters: `internal/kafka/failure.go` knows the failure headers of each framework, and sets `Message.Failure`. `ReadAt` reads the selected messages by position (at most 1,000 and 50 MB), so their bytes never pass through the browser. `planResend` in `internal/service/resend.go` is shared by the preview and the sending.
@@ -136,5 +138,6 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] Release 0.10
 - [x] 21 Single sign-on: OpenID Connect, roles from groups
 - [x] Release 0.11
+- [x] 22 Share groups: lag, settings, reset, dead letters
 
-Later, keep the design open for: share groups (next).
+All planned phases are done. Next: a polish round with real users, README screenshots, then 1.0.

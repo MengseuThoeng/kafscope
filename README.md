@@ -14,6 +14,7 @@ Kafscope — a UI for Apache Kafka. Open source, one small binary, and built to 
 - **Dead letters**: see why messages failed, and send them back to their topic after a preview.
 - **Kafka Connect**: create and edit connectors such as Debezium in a form that knows their settings, read why one failed, and restart, pause or stop it.
 - **Consumer groups**: lag by partition, members, and resetting offsets with a preview of every change.
+- **Share groups**: the same for the groups that work like a queue, with their settings in plain words and the messages they gave up on.
 - **ACLs**: see who may read or write a topic, and give an application the permissions it needs after a review of what changes.
 - **Lag history and alerts**: a chart of how far behind each group is, and a message in Slack, Discord or your own service when it is too far behind.
 - **Send messages** with a key, headers and a chosen partition, or copy an existing message into a new one.
@@ -102,7 +103,7 @@ The **Schemas** page lists what is in the registry. Open a schema to see its ver
 
 ## Dead letters
 
-When an application can't process a message, it often moves it to another topic, the dead letter queue. Browse that topic, and Kafscope shows the error of each message, read from its headers. It knows the headers of Spring Kafka, Spring Cloud Stream, Kafka Connect, Kafka Streams and Quarkus.
+When an application can't process a message, it often moves it to another topic, the dead letter queue. Browse that topic, and Kafscope shows the error of each message, read from its headers. It knows the headers of Spring Kafka, Spring Cloud Stream, Kafka Connect, Kafka Streams, Quarkus and Kafka's own share groups.
 
 Once the cause is fixed, select the messages and choose **Send back**:
 
@@ -188,6 +189,18 @@ Create it, and the rows show up in the topic `shop.public.customers`. Open **Liv
 ```
 docker compose exec postgres psql -U shop -c "UPDATE customers SET city = 'Kep' WHERE id = 1"
 ```
+
+## Share groups
+
+Since Kafka 4.2, the consumers of a share group can take messages from the same partition, like workers on one queue. They are on the **Consumers** page, marked as share groups, and have lag history and alerts too.
+
+- **Lag** counts the messages that are not done, also those that a consumer is working on.
+- **Settings** has what Kafka does with a message: how long a consumer may take, how many tries it gets and where it goes after that. A new share group only gets new messages. Set `share.auto.offset.reset` to `earliest` for the ones that are there already.
+- **Reset offsets** brings back every message from the new offset on, also those that are done.
+
+Kafka can move messages that a share group gives up on to another topic, set with `errors.deadletterqueue.topic.name`. Kafka takes any name there but drops the messages if the topic is not ready, so Kafscope checks it first. It also leaves out the content unless `errors.deadletterqueue.copy.record.enable` is `true`, and without it a message can't be sent back.
+
+If the consumers of a share group get no partitions on a small cluster, set `share.coordinator.state.topic.replication.factor` and `share.coordinator.state.topic.min.isr` on the brokers. By default Kafka needs 3 brokers for them.
 
 ## ACLs
 

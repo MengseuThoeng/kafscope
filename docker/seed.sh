@@ -114,6 +114,19 @@ seed_acls() {
   acls --deny-principal User:reporting --operation Read --topic user-profiles
 }
 
+# A share group, whose consumers take orders like workers on one queue. It
+# rejected a few, which Kafka moved to its dead letter topic.
+seed_share_group() {
+  create dlq.order-packing 1 --config errors.deadletterqueue.group.enable=true
+  ./kafka-configs.sh --bootstrap-server "$BOOTSTRAP" --alter --entity-type groups --entity-name order-packing --add-config \
+    share.auto.offset.reset=earliest,errors.deadletterqueue.topic.name=dlq.order-packing,errors.deadletterqueue.copy.record.enable=true
+  pack() {
+    ./kafka-console-share-consumer.sh --bootstrap-server "$BOOTSTRAP" --topic orders --group order-packing --timeout-ms 20000 "$@" >/dev/null
+  }
+  pack --max-messages 5 --reject
+  pack --max-messages 240
+}
+
 seed_main() {
   create orders 6
   create payments 3
@@ -154,6 +167,9 @@ if ! ./kafka-consumer-groups.sh --bootstrap-server "$BOOTSTRAP" --list | grep -q
 fi
 if ! ./kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --list | grep -qx payments.DLT; then
   seed_dead_letters
+fi
+if ! ./kafka-share-groups.sh --bootstrap-server "$BOOTSTRAP" --list | grep -qx order-packing; then
+  seed_share_group || echo "Could not add the sample share group."
 fi
 if [ -n "${REGISTRY:-}" ] && ! ./kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --list | grep -qx shipments; then
   seed_shipments

@@ -2,6 +2,13 @@
 
 Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
 
+## Unreleased
+
+- **Share groups**, where several consumers take messages from the same partition like workers on a queue: see their members, lag and history, set alerts, reset and delete them.
+- **Settings of a group**: read and change them on the page of a share group, or of a group with the newer consumer protocol. For share groups they are also explained in words.
+- Dead letters of share groups show why they failed, and can be sent back. Kafscope refuses dead letter topics that Kafka would not write to, and doesn't send back messages that Kafka stored without their content.
+- The sample setup has a share group with a few dead letters. Run `docker compose up --build` to get it.
+
 ## 0.11.0 - 2026-12-26
 
 - **Single sign-on**: people can sign in with Google, Microsoft, Keycloak or any other OpenID Connect provider, and their groups there can decide about their role. Accounts with a password keep working. Try it with `docker-compose.sso.yml`.
