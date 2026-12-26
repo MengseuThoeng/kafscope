@@ -36,6 +36,11 @@ seed_shipments() {
     echo "The Schema Registry did not answer, so there is no topic with Avro messages."
     return
   fi
+  # A second version, to compare with the first. The messages keep that one.
+  schema=${schema/%']}'/',{"name":"weightKg","type":["null","double"],"default":null}]}'}
+  wget -T 10 -qO /dev/null --header 'Content-Type: application/vnd.schemaregistry.v1+json' \
+    --post-data "{\"schema\":\"${schema//\"/\\\"}\"}" "$REGISTRY/subjects/shipments-value/versions" ||
+    echo "The Schema Registry refused the second version of the sample schema."
   # A zero byte and the schema ID, then the fields. The console producer reads
   # lines of text, so no field may hold a line break or a byte above 127.
   prefix=$(printf '\\x00\\x%02x\\x%02x\\x%02x\\x%02x' $((id >> 24 & 255)) $((id >> 16 & 255)) $((id >> 8 & 255)) $((id & 255)))

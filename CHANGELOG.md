@@ -2,6 +2,11 @@
 
 Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
 
+## Unreleased
+
+- **Schemas**: a new page for clusters with a Schema Registry. Search the schemas, see their versions and compare two of them. Add a schema or a new version, with a check for what it would break, change the compatibility rule, and delete a version or a schema.
+- The sample setup has a second version of its Avro schema. It is only added to a new one.
+
 ## 0.8.0 - 2026-12-26
 
 - **Roles per cluster**: a user can be an editor on one cluster, a viewer on another, and not see a third at all. Set it on the Users page. Existing users keep their role on all clusters.

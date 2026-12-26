@@ -10,7 +10,7 @@ Kafscope — a UI for Apache Kafka. Open source, one small binary, and built to 
 - **Brokers**: health, the controller, disk use, and partitions that are offline or out of sync.
 - **Topics**: search, create, change settings, add partitions, purge and delete.
 - **Messages**: browse by time or offset, search the text or by field, export to JSON or CSV, read JSON with exact 64-bit numbers, and watch new messages arrive live.
-- **Schema Registry**: read, search and export Avro, Protobuf and JSON Schema messages as JSON.
+- **Schema Registry**: read, search and export Avro, Protobuf and JSON Schema messages as JSON. See the versions of a schema, compare them, and add new ones after a compatibility check.
 - **Dead letters**: see why messages failed, and send them back to their topic after a preview.
 - **Kafka Connect**: create and edit connectors such as Debezium in a form that knows their settings, read why one failed, and restart, pause or stop it.
 - **Consumer groups**: lag by partition, members, and resetting offsets with a preview of every change.
@@ -22,7 +22,7 @@ Everything is keyboard friendly: `/` searches, `g` then a letter changes page.
 
 Safety is built into the server, not only the UI:
 
-- Deleting a topic, purging it, deleting a group or a connector, and resetting offsets all need the name typed out.
+- Deleting a topic, purging it, deleting a group, a connector or a schema, and resetting offsets all need the name typed out.
 - Read-only clusters refuse every change.
 - Every scan of a topic has limits, and browsing never joins a consumer group.
 
@@ -87,8 +87,16 @@ Add the address of a Schema Registry to a cluster, and messages written with a s
 
 - Search, conditions on fields, live messages and exports all use the readable form. Protobuf fields have the names from the `.proto` file.
 - **Show original** in the message panel shows the bytes as they were sent, and copying a message keeps them exactly.
-- Kafscope only reads schemas. It can't send new messages in Avro or Protobuf yet.
+- Kafscope can't send new messages in Avro or Protobuf yet.
 - The registry uses the TLS settings of the cluster, and public certificates work too.
+
+### Manage schemas
+
+The **Schemas** page lists what is in the registry. Open a schema to see its versions and to compare two of them. Editors can also:
+
+- **Add a version.** Kafscope first asks the registry whether it fits the earlier versions, and shows what would break. With a rule about all versions, it compares with the latest 100.
+- **Change the compatibility rule**, for one schema or the default for all. The default also counts for other applications that use this registry.
+- **Delete** a version or a whole schema. The registry only marks it as deleted, so messages written with it stay readable. Kafscope never deletes schemas for good.
 
 ## Dead letters
 
@@ -187,7 +195,7 @@ Login is off at first, and everyone who can open Kafscope can do everything. Tur
 |---|---|
 | No access | See nothing of the cluster, not even its name |
 | Viewer | See everything in the cluster, including messages, and export them |
-| Editor | Also send messages, and change topics, consumer groups, connectors and alerts |
+| Editor | Also send messages, and change topics, consumer groups, schemas, connectors and alerts |
 | Admin | Also manage cluster connections, users and notifications, and read the audit log |
 
 The server checks the role on every request. A read-only cluster refuses changes from everyone, also from admins.
@@ -273,7 +281,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, the checks and how release
 | Keys | Action |
 |---|---|
 | `/` or `Ctrl K` | Search |
-| `g` then `b`, `t`, `c`, `a`, `m` or `k` | Go to brokers, topics, consumers, alerts, messages or Connect |
+| `g` then `b`, `t`, `c`, `a`, `m`, `s` or `k` | Go to brokers, topics, consumers, alerts, messages, schemas or Connect |
 | `j` and `k` | Next and previous message in the message panel |
 | `Ctrl Enter` | Send, in the send message dialog |
 

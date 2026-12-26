@@ -32,6 +32,7 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - `internal/schema` turns Avro, Protobuf and JSON Schema data into JSON. Schemas and data come from strangers: it recovers from panics, imports never reach the disk, and tests cover deep nesting and huge lists.
 - `internal/kafka/registry.go` reads schemas and caches them for good. It asks for at most 50 new ones per request, and remembers a failure for 15 seconds. `decoder.message` is the one place that decodes, filters and copies a record.
 - `Data.Bytes` is always the original and `Data.Decoded` the readable form. Search and export use the decoded form, copying uses the original.
+- Managing schemas is in `internal/kafka/schemas.go`, apart from the cached lookups by ID for messages. Karapace compares with one version at a time and Confluent with all, so `CheckSchema` asks for each version that the rule is about. Deletes are always soft, because a permanent one makes messages unreadable. Karapace answers some errors without a reason, so `readable` finds it.
 - Kafka Connect (`internal/kafka/connect.go`) is its REST API. A cluster has a list of addresses, told apart by name, and `service.Connect` reads them side by side: one that fails becomes a problem in the list. `internal/kafka/http.go` has the HTTP client and error text it shares with the registry.
 - Connector settings hold secrets that Connect does not mark. `isSecret` and `maskText` hide them before they leave the `kafka` package, also in stack traces and errors.
 - Creating and editing connectors is in `internal/kafka/connect_edit.go`. Connectors rarely say which settings are required, so `ConnectorSettings` lets Kafka Connect check an empty one and takes what it misses.
@@ -58,7 +59,7 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 ## Rules that must hold
 
 - Never scan a topic without limits. Browse: 100 messages by default, 1,000 max, at most 50,000 records or 15 seconds per scan. An export may return 10,000 messages within the same scan limits. Everything stops when the request is cancelled.
-- Deleting or purging a topic, deleting a group or a connector, and resetting offsets need the typed name. The server checks it, not just the UI.
+- Deleting or purging a topic, deleting a group, a connector or a schema, and resetting offsets need the typed name. The server checks it, not just the UI.
 - Read-only clusters reject every write on the server.
 - Never return or log cluster passwords. Store them encrypted. A saved password is only reused if the servers and their security did not change (`resolve` in `internal/service/clusters.go`).
 - Every API route stays behind the host and cross-origin checks in `internal/api/api.go`.
@@ -126,5 +127,6 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] Release 0.7
 - [x] 18 Roles per cluster
 - [x] Release 0.8
+- [x] 19 Schemas page: versions, compare, compatibility, add and delete
 
 Later, keep the design open for: ACLs (next), share groups, single sign-on.
