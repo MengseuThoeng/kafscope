@@ -4,6 +4,14 @@ Kafscope — a UI for Apache Kafka. Open source, one small binary, and built to 
 
 [![CI](https://github.com/MengseuThoeng/kafscope/actions/workflows/ci.yml/badge.svg)](https://github.com/MengseuThoeng/kafscope/actions/workflows/ci.yml)
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/messages-dark.webp"><img src="docs/screenshots/messages-light.webp" alt="Browsing the messages of a topic, with one opened to show its key, JSON value and headers"></picture>
+
+| See who falls behind, and since when | Find out why a message failed, and send it back |
+|---|---|
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/lag-dark.webp"><img src="docs/screenshots/lag-light.webp" alt="A consumer group with a chart of its lag and the lag of each partition"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dead-letter-dark.webp"><img src="docs/screenshots/dead-letter-light.webp" alt="A dead letter with the error, the exception and where the message came from"></picture> |
+| **Read why a connector failed, and restart it** | **Compare the versions of a schema** |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/connect-dark.webp"><img src="docs/screenshots/connect-light.webp" alt="A failed connector with the reason in plain words"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/schema-dark.webp"><img src="docs/screenshots/schema-light.webp" alt="Two versions of an Avro schema, with the added lines marked"></picture> |
+
 ## What it does
 
 - **Clusters**: connect with SASL and TLS, test a connection step by step with errors that say what to fix, mark clusters read-only, and give production its own color.

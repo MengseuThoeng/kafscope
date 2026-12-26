@@ -141,4 +141,4 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] 22 Share groups: lag, settings, reset, dead letters
 - [x] Release 0.12
 
-All planned phases are done. Next: a polish round with real users, README screenshots, then 1.0.
+All planned phases are done. The README screenshots are in `docs/screenshots`, made with sample data in dark and light. Next: a polish round with real users, then 1.0.
