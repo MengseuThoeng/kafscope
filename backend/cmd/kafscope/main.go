@@ -170,6 +170,7 @@ func run() error {
 			Groups:       groups,
 			Monitor:      monitor,
 			Connect:      service.NewConnect(conns),
+			Schemas:      service.NewSchemas(conns),
 			AllowedHosts: cfg.AllowedHosts,
 		}),
 		// No WriteTimeout: live streams stay open for as long as the page does.

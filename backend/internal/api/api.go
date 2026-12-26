@@ -30,6 +30,7 @@ type Options struct {
 	Groups   *service.Groups
 	Monitor  *service.Monitor
 	Connect  *service.Connect
+	Schemas  *service.Schemas
 	// AllowedHosts are host names the API answers to besides localhost and IPs.
 	AllowedHosts []string
 }
@@ -73,6 +74,7 @@ func New(opts Options) http.Handler {
 					groupRoutes(r, opts.Groups)
 					alertRoutes(r, opts.Monitor)
 					connectRoutes(r, opts.Connect)
+					schemaRoutes(r, opts.Schemas)
 				})
 			})
 		})

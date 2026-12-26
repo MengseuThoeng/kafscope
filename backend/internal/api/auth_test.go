@@ -49,7 +49,12 @@ var minimum = map[string]account.Role{
 	"GET /clusters/{id}/groups":                                       account.Viewer, "GET /clusters/{id}/groups/{group}": account.Viewer,
 	"DELETE /clusters/{id}/groups/{group}": account.Editor, "POST /clusters/{id}/groups/{group}/reset": account.Editor,
 	"POST /clusters/{id}/groups/{group}/reset/preview": account.Editor,
-	"GET /clusters/{id}/connectors":                    account.Viewer, "GET /clusters/{id}/connectors/{connect}/{name}": account.Viewer,
+	"GET /clusters/{id}/schemas":                       account.Viewer, "GET /clusters/{id}/schemas/{subject}": account.Viewer,
+	"GET /clusters/{id}/schemas/{subject}/versions/{version}": account.Viewer, "POST /clusters/{id}/schemas/{subject}/check": account.Editor,
+	"POST /clusters/{id}/schemas/{subject}/versions": account.Editor, "DELETE /clusters/{id}/schemas/{subject}/versions/{version}": account.Editor,
+	"DELETE /clusters/{id}/schemas/{subject}": account.Editor, "PUT /clusters/{id}/schemas/{subject}/compatibility": account.Editor,
+	"PUT /clusters/{id}/schema-compatibility": account.Editor,
+	"GET /clusters/{id}/connectors":           account.Viewer, "GET /clusters/{id}/connectors/{connect}/{name}": account.Viewer,
 	"GET /clusters/{id}/connect/{connect}/plugins":                         account.Viewer,
 	"GET /clusters/{id}/connect/{connect}/plugins/{class}/settings":        account.Viewer,
 	"POST /clusters/{id}/connectors/{connect}":                             account.Editor,
@@ -79,7 +84,7 @@ func newLoginAPI(t *testing.T) (http.Handler, *service.Auth) {
 	return New(Options{
 		UI: http.NotFoundHandler(), Auth: auth, Audit: audit, Clusters: clusters,
 		Brokers: service.NewBrokers(conns), Topics: service.NewTopics(conns), Messages: service.NewMessages(conns),
-		Groups: groups, Monitor: service.NewMonitor(groups, st, 7*24*time.Hour), Connect: service.NewConnect(conns),
+		Groups: groups, Monitor: service.NewMonitor(groups, st, 7*24*time.Hour), Connect: service.NewConnect(conns), Schemas: service.NewSchemas(conns),
 	}), auth
 }
 

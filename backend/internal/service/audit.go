@@ -50,7 +50,7 @@ func actor(ctx context.Context) account.User {
 
 // recorded are the failures worth keeping. With the others, such as a typo in a
 // name, nothing was tried.
-var recorded = []Code{CodeReadOnly, CodeKafka, CodeUnreachable, CodeConnect, CodeSignIn}
+var recorded = []Code{CodeReadOnly, CodeKafka, CodeUnreachable, CodeConnect, CodeRegistry, CodeSignIn}
 
 // record writes e, with the user from ctx unless it has one. It does not fail,
 // because the change has happened by now. A nil Audit records nothing.
