@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, Navigate, Route, Routes } from 'react-router'
 import { AppShell } from '@/components/app-shell'
 import { Page } from '@/components/page'
+import { AclsPage } from '@/features/acls/acls-page'
 import { AlertsPage } from '@/features/alerts/alerts-page'
 import { AuditLogPage } from '@/features/audit/audit-page'
 import { AuthGate } from '@/features/auth/auth-gate'
@@ -69,6 +70,7 @@ export function App() {
             <Route path="c/:clusterId/topics/:topic" element={<TopicPage />} />
             <Route path="c/:clusterId/consumers" element={<ConsumersPage />} />
             <Route path="c/:clusterId/consumers/:group" element={<GroupPage />} />
+            <Route path="c/:clusterId/acls" element={<AclsPage />} />
             <Route path="c/:clusterId/schemas" element={<SchemasPage />} />
             <Route path="c/:clusterId/schemas/:subject" element={<SchemaPage />} />
             <Route path="c/:clusterId/schemas/:subject/new-version" element={<NewVersionPage />} />

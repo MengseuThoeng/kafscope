@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/ui/dialog'
 import { StatusDot } from '@/components/ui/status-dot'
 import { Tab, Tabs } from '@/components/tabs'
 import { Table } from '@/components/ui/table'
+import { ResourceRules } from '@/features/acls/acls-page'
 import type { Config } from '@/features/brokers/api'
 import { useCanChange } from '@/features/auth/api'
 import type { Cluster } from '@/features/clusters/api'
@@ -122,12 +123,15 @@ function TopicView({ cluster, name }: { cluster: Cluster; name: string }) {
       <Tabs label="Topic">
         <Tab to="?" label="Partitions" active={tab === ''} />
         <Tab to="?tab=consumers" label="Consumer groups" active={tab === 'consumers'} />
+        <Tab to="?tab=acls" label="ACLs" active={tab === 'acls'} />
         <Tab to="?tab=settings" label="Settings" active={tab === 'settings'} />
       </Tabs>
       {tab === 'settings' ? (
         <Settings cluster={cluster} name={name} editable={canChange && !t.internal} />
       ) : tab === 'consumers' ? (
         <TopicGroups cluster={cluster} topic={name} />
+      ) : tab === 'acls' ? (
+        <ResourceRules cluster={cluster} topic={name} />
       ) : (
         <Partitions partitions={t.partitionList} />
       )}

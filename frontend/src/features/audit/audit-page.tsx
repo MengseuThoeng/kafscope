@@ -56,6 +56,8 @@ const actions: Record<string, string> = {
   'schema.add': 'Add schema version',
   'schema.compatibility': 'Change compatibility rule',
   'schema.delete': 'Delete schema',
+  'acl.add': 'Add permissions',
+  'acl.remove': 'Remove permissions',
   'connector.create': 'Create connector',
   'connector.update': 'Change connector',
   'connector.delete': 'Delete connector',
@@ -128,7 +130,7 @@ function AuditLog() {
                     {e.user || <span className="text-muted-foreground">Login off</span>}
                   </td>
                   <td className="whitespace-nowrap">{actions[e.action] ?? e.action}</td>
-                  <td className={/^(topic|group|message|connector|schema)\./.test(e.action) ? 'font-mono min-w-32 text-[13px] break-all' : 'break-all'}>
+                  <td className={/^(topic|group|message|connector|schema|acl)\./.test(e.action) ? 'font-mono min-w-32 text-[13px] break-all' : 'break-all'}>
                     {e.target}
                   </td>
                   <td>{e.cluster}</td>

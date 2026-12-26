@@ -7,6 +7,7 @@ import { Tab, Tabs } from '@/components/tabs'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
 import { Table } from '@/components/ui/table'
+import { ResourceRules } from '@/features/acls/acls-page'
 import { useCanChange } from '@/features/auth/api'
 import type { Cluster } from '@/features/clusters/api'
 import { CurrentCluster } from '@/features/clusters/cluster-label'
@@ -32,7 +33,7 @@ export function GroupPage() {
 function GroupView({ cluster, name }: { cluster: Cluster; name: string }) {
   const [params] = useSearchParams()
   const allowed = useCanChange(cluster)
-  const membersTab = params.get('tab') === 'members'
+  const tab = params.get('tab') ?? ''
   const group = useQuery(groupQuery(cluster.id, name))
   const [dialog, setDialog] = useState<'reset' | 'delete'>()
   const [moved, setMoved] = useState<number>()
@@ -111,10 +112,13 @@ function GroupView({ cluster, name }: { cluster: Cluster; name: string }) {
 
       <div className="mt-6" />
       <Tabs label="Consumer group">
-        <Tab to="?" label="Lag" active={!membersTab} />
-        <Tab to="?tab=members" label={`Members (${formatNumber(g.members)})`} active={membersTab} />
+        <Tab to="?" label="Lag" active={tab === ''} />
+        <Tab to="?tab=members" label={`Members (${formatNumber(g.members)})`} active={tab === 'members'} />
+        <Tab to="?tab=acls" label="ACLs" active={tab === 'acls'} />
       </Tabs>
-      {membersTab ? (
+      {tab === 'acls' ? (
+        <ResourceRules cluster={cluster} group={name} />
+      ) : tab === 'members' ? (
         <Members members={g.memberList} />
       ) : (
         <>

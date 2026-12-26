@@ -1,5 +1,5 @@
 import type { Cluster } from '@/features/clusters/api'
-import { Bell, Braces, Cable, Layers, MessageSquareText, Server, Users } from 'lucide-react'
+import { Bell, Braces, Cable, KeyRound, Layers, MessageSquareText, Server, Users } from 'lucide-react'
 
 /** `key` is the letter that follows `g` in the shortcut. */
 const items = [
@@ -8,6 +8,7 @@ const items = [
   { page: 'consumers', label: 'Consumers', icon: Users, key: 'c' },
   { page: 'alerts', label: 'Alerts', icon: Bell, key: 'a' },
   { page: 'messages', label: 'Messages', icon: MessageSquareText, key: 'm' },
+  { page: 'acls', label: 'ACLs', icon: KeyRound, key: 'l' },
   { page: 'schemas', label: 'Schemas', icon: Braces, key: 's' },
   { page: 'connect', label: 'Connect', icon: Cable, key: 'k' },
 ] as const
