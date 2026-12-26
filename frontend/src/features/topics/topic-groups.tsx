@@ -5,7 +5,7 @@ import { QueryError } from '@/components/query-error'
 import { Table } from '@/components/ui/table'
 import type { Cluster } from '@/features/clusters/api'
 import { clusterPath } from '@/features/clusters/current-cluster'
-import { groupsQuery } from '@/features/consumers/api'
+import { groupsQuery, isShare } from '@/features/consumers/api'
 import { GroupState } from '@/features/consumers/group-state'
 import { Lag } from '@/features/consumers/lag'
 import { formatNumber } from '@/lib/format'
@@ -49,6 +49,7 @@ export function TopicGroups({ cluster, topic }: { cluster: Cluster; topic: strin
                 >
                   {g.name}
                 </Link>
+                {isShare(g) && <span className="ml-2 text-xs whitespace-nowrap text-muted-foreground">Share group</span>}
               </td>
               <td>
                 <GroupState group={g} />

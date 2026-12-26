@@ -8,7 +8,7 @@ import type { Cluster } from '@/features/clusters/api'
 import { ClusterPage } from '@/features/clusters/cluster-page'
 import { clusterPath } from '@/features/clusters/current-cluster'
 import { formatNumber, plural } from '@/lib/format'
-import { groupsQuery } from './api'
+import { groupsQuery, isShare } from './api'
 import { GroupState } from './group-state'
 import { Lag } from './lag'
 
@@ -55,6 +55,7 @@ function GroupList({ cluster }: { cluster: Cluster }) {
                       {g.name}
                     </Link>
                     {g.protocolType === 'connect' && <span className="ml-2 text-xs text-muted-foreground">Connect</span>}
+                    {isShare(g) && <span className="ml-2 text-xs whitespace-nowrap text-muted-foreground">Share group</span>}
                   </td>
                   <td>
                     <GroupState group={g} />
@@ -80,7 +81,7 @@ function GroupList({ cluster }: { cluster: Cluster }) {
         <p className="text-muted-foreground">No consumer group matches that search.</p>
       ) : (
         <EmptyState title="This cluster has no consumer groups yet">
-          A group shows up here once a consumer that uses a group ID connects to {cluster.name}.
+          A group shows up here once a consumer that uses a group ID, or a share group, connects to {cluster.name}.
         </EmptyState>
       )}
     </>

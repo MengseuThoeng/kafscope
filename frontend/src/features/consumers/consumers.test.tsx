@@ -170,3 +170,80 @@ test('lists the groups that read a topic', async () => {
   within(row).getByText('12')
   expect(requests.at(-1)!.route).toBe('GET /clusters/c1/groups?topic=orders&sort=-lag&pageSize=200')
 })
+
+const share = (over = {}) =>
+  groupDetails({
+    name: 'packing',
+    type: 'share',
+    protocolType: 'share',
+    assignor: 'simple',
+    memberList: ['a', 'b'].map((id) => ({
+      id, instanceId: '', clientId: `packer-${id}`, host: '', assigned: [{ topic: 'orders', partitions: [0] }],
+    })),
+    members: 2,
+    offsets: [
+      { topic: 'orders', partition: 0, committed: 90, end: 100, lag: 4, member: '' },
+      { topic: 'orders', partition: 1, committed: 5, end: 5, lag: 0, member: '' },
+    ],
+    ...over,
+  })
+
+test('shows who shares a partition, and explains the settings of a share group', async () => {
+  const user = userEvent.setup()
+  const config = (name: string, value: string, source = 'default') => ({ name, value, sensitive: false, source, default: 'latest' })
+  const requests = startServer([cluster()], {
+    'GET /clusters/c1/groups/packing': { body: share() },
+    'GET /clusters/c1/groups/packing/configs': {
+      body: [
+        config('share.auto.offset.reset', 'latest'),
+        config('share.delivery.count.limit', '5'),
+        config('share.record.lock.duration.ms', '30000'),
+        config('errors.deadletterqueue.topic.name', ''),
+      ],
+    },
+    'PATCH /clusters/c1/groups/packing/configs': { status: 204 },
+  })
+  open('/c/c1/consumers/packing')
+  await screen.findByRole('columnheader', { name: 'Start offset' })
+  screen.getByText('Share, simple')
+  screen.getByText('2 consumers')
+  screen.getByText('No one')
+
+  await user.click(screen.getByRole('link', { name: 'Settings' }))
+  await screen.findByText(/has 30 seconds to finish .* After 5 tries, or when a consumer rejects it, it is skipped for good\./)
+  await user.click(screen.getByRole('button', { name: 'Edit share.auto.offset.reset' }))
+  const input = screen.getByLabelText('share.auto.offset.reset')
+  await user.clear(input)
+  await user.type(input, 'earliest')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(requests.find((r) => r.route.startsWith('PATCH'))!.body).toEqual({ set: { 'share.auto.offset.reset': 'earliest' } })
+})
+
+test('a share group can go back over done messages, and says when Kafka gives it nothing', async () => {
+  const user = userEvent.setup()
+  startServer([cluster()], {
+    'GET /clusters/c1/groups/packing': { body: share({ state: 'Empty', members: 0, memberList: [] }) },
+    'POST /clusters/c1/groups/packing/reset/preview': {
+      body: {
+        changes: [
+          { topic: 'orders', partition: 0, current: 90, new: 90, clamped: false },
+          { topic: 'orders', partition: 1, current: 5, new: 5, clamped: false },
+        ],
+      },
+    },
+  })
+  const first = open('/c/c1/consumers/packing')
+  await user.click(await screen.findByRole('button', { name: 'Reset offsets' }))
+  await user.click(screen.getByRole('button', { name: 'Preview changes' }))
+  // 6 messages after offset 90 are done already, so the reset is not empty.
+  await screen.findByText(/Moves 1 partition.*also those that are done already/)
+  first.unmount()
+
+  const waiting = share({ offsets: [], topics: [] })
+  startServer([cluster()], {
+    'GET /clusters/c1/groups/packing': { body: { ...waiting, memberList: waiting.memberList.map((m) => ({ ...m, assigned: [] })) } },
+  })
+  open('/c/c1/consumers/packing')
+  await screen.findByText(/Kafka has not given these consumers any partition/)
+})

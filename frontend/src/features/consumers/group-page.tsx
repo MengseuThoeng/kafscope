@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { ConfigTable } from '@/components/config-table'
+import { EditSettingDialog } from '@/components/edit-setting'
 import { Fact, Facts } from '@/components/facts'
 import { QueryError } from '@/components/query-error'
 import { Tab, Tabs } from '@/components/tabs'
@@ -9,13 +11,14 @@ import { ConfirmDialog } from '@/components/ui/dialog'
 import { Table } from '@/components/ui/table'
 import { ResourceRules } from '@/features/acls/acls-page'
 import { useCanChange } from '@/features/auth/api'
+import type { Config } from '@/features/brokers/api'
 import type { Cluster } from '@/features/clusters/api'
 import { CurrentCluster } from '@/features/clusters/cluster-label'
 import { ClusterPage } from '@/features/clusters/cluster-page'
 import { clusterPath } from '@/features/clusters/current-cluster'
-import { formatNumber, plural } from '@/lib/format'
+import { explainSetting, formatNumber, plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { groupQuery, useDeleteGroup, type GroupDetails, type GroupOffset, type Member } from './api'
+import { groupConfigsQuery, groupQuery, isShare, useAlterGroup, useDeleteGroup, type Group, type GroupDetails, type GroupOffset, type Member } from './api'
 import { GroupState, canChange } from './group-state'
 import { Lag } from './lag'
 import { LagHistory } from './lag-history'
@@ -60,6 +63,8 @@ function GroupView({ cluster, name }: { cluster: Cluster; name: string }) {
   }
   const g = group.data
   const close = () => setDialog(undefined)
+  // Kafka gives out partitions only after it could store the state of the group.
+  const stuck = isShare(g) && !g.error && g.members > 0 && g.offsets.length === 0 && g.memberList.every((m) => m.assigned.length === 0)
 
   return (
     <>
@@ -106,6 +111,13 @@ function GroupView({ cluster, name }: { cluster: Cluster; name: string }) {
           {g.error}
         </p>
       )}
+      {stuck && (
+        <p className="mt-4 max-w-[80ch] border-l-2 border-warning pl-3 leading-relaxed">
+          Kafka has not given these consumers any partition. Right after the start this is normal. If it stays, check that the topic exists and
+          that Kafka could create its internal topic <span className="font-mono text-[13px]">__share_group_state</span>. That needs 3 brokers,
+          unless <span className="font-mono text-[13px]">share.coordinator.state.topic.replication.factor</span> is lower.
+        </p>
+      )}
       <p role="status" className={cn(moved !== undefined && 'mt-4')}>
         {moved !== undefined && `Moved the offsets of ${plural(moved, 'partition')}. Consumers continue from there once they start.`}
       </p>
@@ -114,10 +126,13 @@ function GroupView({ cluster, name }: { cluster: Cluster; name: string }) {
       <Tabs label="Consumer group">
         <Tab to="?" label="Lag" active={tab === ''} />
         <Tab to="?tab=members" label={`Members (${formatNumber(g.members)})`} active={tab === 'members'} />
+        {hasSettings(g) && <Tab to="?tab=settings" label="Settings" active={tab === 'settings'} />}
         <Tab to="?tab=acls" label="ACLs" active={tab === 'acls'} />
       </Tabs>
       {tab === 'acls' ? (
         <ResourceRules cluster={cluster} group={name} />
+      ) : tab === 'settings' && hasSettings(g) ? (
+        <Settings cluster={cluster} group={g} editable={allowed} />
       ) : tab === 'members' ? (
         <Members members={g.memberList} />
       ) : (
@@ -138,25 +153,85 @@ function GroupView({ cluster, name }: { cluster: Cluster; name: string }) {
           }}
         />
       )}
-      {dialog === 'delete' && <DeleteDialog clusterId={cluster.id} name={name} onClose={close} />}
+      {dialog === 'delete' && <DeleteDialog clusterId={cluster.id} name={name} share={isShare(g)} onClose={close} />}
     </>
   )
 }
 
 function protocol(g: GroupDetails) {
-  const kind = { classic: 'Classic', consumer: 'Consumer' }[g.type] ?? (g.protocolType === 'connect' ? 'Connect' : 'Unknown')
+  const kind = { classic: 'Classic', consumer: 'Consumer', share: 'Share' }[g.type] ?? (g.protocolType === 'connect' ? 'Connect' : 'Unknown')
   return g.assignor ? `${kind}, ${g.assignor}` : kind
+}
+
+/** Kafka keeps settings only for the newer types of groups. */
+const hasSettings = (g: Group) => g.type === 'share' || g.type === 'consumer'
+
+function Settings({ cluster, group, editable }: { cluster: Cluster; group: Group; editable: boolean }) {
+  const configs = useQuery(groupConfigsQuery(cluster.id, group.name))
+  const alter = useAlterGroup(cluster.id, group.name)
+  const [editing, setEditing] = useState<Config>()
+  if (configs.isError) return <QueryError title="Can't read the settings" query={configs} />
+  if (!configs.data) {
+    return (
+      <p role="status" className="text-muted-foreground">
+        Reading settings
+      </p>
+    )
+  }
+  return (
+    <>
+      {isShare(group) && <ShareRules configs={configs.data} />}
+      <ConfigTable configs={configs.data} onEdit={editable ? setEditing : undefined} />
+      {editing && (
+        <EditSettingDialog
+          alter={alter}
+          setting={editing}
+          onClose={() => {
+            setEditing(undefined)
+            alter.reset()
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+/** What the settings mean for a message, in words. */
+function ShareRules({ configs }: { configs: Config[] }) {
+  const value = (name: string) => configs.find((c) => c.name === name)?.value ?? ''
+  const start = value('share.auto.offset.reset')
+  const lock = value('share.record.lock.duration.ms')
+  const tries = value('share.delivery.count.limit')
+  const dead = value('errors.deadletterqueue.topic.name')
+  return (
+    <p className="mb-5 max-w-[75ch] leading-relaxed text-muted-foreground">
+      {start === 'latest' && 'In a topic that is new to it, the group only gets messages that arrive from then on. '}
+      {start === 'earliest' && 'In a topic that is new to it, the group starts at the oldest message. '}
+      {lock && `A consumer has ${explainSetting('lock.ms', lock) || `${lock} ms`} to finish a message before another one gets it. `}
+      {tries && `After ${tries === '1' ? '1 try' : `${tries} tries`}, or when a consumer rejects it, `}
+      {tries && (dead ? <>it goes to <span className="font-mono text-[13px] break-words text-foreground">{dead}</span>.</> : 'it is skipped for good.')}
+    </p>
+  )
 }
 
 function Offsets({ cluster, group }: { cluster: Cluster; group: GroupDetails }) {
   if (group.offsets.length === 0) {
     return <p className="text-muted-foreground">This group has not read any topic yet.</p>
   }
+  const share = isShare(group)
   const members = new Map(group.memberList.map((m) => [m.id, m]))
   const byTopic = new Map<string, GroupOffset[]>()
   for (const o of group.offsets) byTopic.set(o.topic, [...(byTopic.get(o.topic) ?? []), o])
   return (
     <div className="space-y-8">
+      {share && (
+        <p className="max-w-[75ch] leading-relaxed text-muted-foreground">
+          The consumers of a share group take messages from the same partitions, like workers on one queue. Lag counts the messages
+          that are not done yet, also those that a consumer is working on. Every message before the start offset is done. Kafka moves that offset
+          late, so it can be behind even when the lag is 0.
+          {group.offsets.some((o) => o.committed === null) && ' Both are unknown until the group gets its first message from a partition.'}
+        </p>
+      )}
       {[...byTopic].map(([topic, offsets]) => (
         <section key={topic} aria-label={topic}>
           <h2 className="mb-2 flex flex-wrap items-baseline gap-x-3">
@@ -178,7 +253,7 @@ function Offsets({ cluster, group }: { cluster: Cluster; group: GroupDetails }) 
                   Lag
                 </th>
                 <th scope="col" className="text-right">
-                  Committed offset
+                  {share ? 'Start offset' : 'Committed offset'}
                 </th>
                 <th scope="col" className="text-right">
                   Next offset
@@ -200,7 +275,7 @@ function Offsets({ cluster, group }: { cluster: Cluster; group: GroupDetails }) 
                     {o.end === null ? <span className="font-sans text-muted-foreground">Unknown</span> : formatNumber(o.end)}
                   </td>
                   <td>
-                    <Reader member={members.get(o.member)} />
+                    {share ? <Readers members={readers(group, o)} /> : <Reader member={members.get(o.member)} />}
                   </td>
                 </tr>
               ))}
@@ -215,6 +290,14 @@ function Offsets({ cluster, group }: { cluster: Cluster; group: GroupDetails }) 
 function topicLag(offsets: GroupOffset[]) {
   if (offsets.some((o) => o.lag === null)) return 'Unknown number of messages'
   return plural(offsets.reduce((sum, o) => sum + o.lag!, 0), 'message')
+}
+
+const readers = (group: GroupDetails, o: GroupOffset) =>
+  group.memberList.filter((m) => m.assigned.some((a) => a.topic === o.topic && a.partitions.includes(o.partition)))
+
+function Readers({ members }: { members: Member[] }) {
+  if (members.length < 2) return <Reader member={members[0]} />
+  return <span title={members.map((m) => m.clientId || m.id).join(', ')}>{plural(members.length, 'consumer')}</span>
 }
 
 function Reader({ member }: { member?: Member }) {
@@ -275,7 +358,7 @@ function Members({ members }: { members: Member[] }) {
   )
 }
 
-function DeleteDialog({ clusterId, name, onClose }: { clusterId: string; name: string; onClose: () => void }) {
+function DeleteDialog({ clusterId, name, share, onClose }: { clusterId: string; name: string; share: boolean; onClose: () => void }) {
   const navigate = useNavigate()
   const remove = useDeleteGroup(clusterId, name)
   return (
@@ -284,8 +367,8 @@ function DeleteDialog({ clusterId, name, onClose }: { clusterId: string; name: s
       description={
         <>
           This deletes <span className="font-mono text-[13px] break-all text-foreground">{name}</span> on{' '}
-          <CurrentCluster />, with its committed offsets. A consumer that joins with this group ID later starts where its own settings say, usually
-          at the newest message. You can't undo this.
+          <CurrentCluster />, with its {share ? 'progress' : 'committed offsets'}. A consumer that joins with this group ID later starts where{' '}
+          {share ? "the group's" : 'its own'} settings say, usually at the newest message. You can't undo this.
         </>
       }
       typeToConfirm={name}

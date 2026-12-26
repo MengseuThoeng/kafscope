@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { EditSettingDialog } from '@/components/edit-setting'
 import { ConfigTable } from '@/components/config-table'
 import { Fact, Facts } from '@/components/facts'
 import { QueryError } from '@/components/query-error'
@@ -20,9 +21,8 @@ import { SendMessageButton } from '@/features/messages/send-message'
 import { ApiError } from '@/lib/api'
 import { formatBytes, formatNumber, plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { topicConfigsQuery, topicQuery, useDeleteTopic, usePurgeTopic, type Partition } from './api'
+import { topicConfigsQuery, topicQuery, useAlterTopic, useDeleteTopic, usePurgeTopic, type Partition } from './api'
 import { AddPartitionsDialog } from './add-partitions'
-import { EditSettingDialog } from './edit-setting'
 import { TopicGroups } from './topic-groups'
 import { TopicState } from './topic-state'
 
@@ -221,6 +221,7 @@ function Partitions({ partitions }: { partitions: Partition[] }) {
 
 function Settings({ cluster, name, editable }: { cluster: Cluster; name: string; editable: boolean }) {
   const configs = useQuery(topicConfigsQuery(cluster.id, name))
+  const alter = useAlterTopic(cluster.id, name)
   const [editing, setEditing] = useState<Config>()
   if (configs.isError) return <QueryError title="Can't read the settings" query={configs} />
   if (!configs.data) {
@@ -235,10 +236,12 @@ function Settings({ cluster, name, editable }: { cluster: Cluster; name: string;
       <ConfigTable configs={configs.data} onEdit={editable ? setEditing : undefined} />
       {editing && (
         <EditSettingDialog
-          clusterId={cluster.id}
-          topic={name}
+          alter={alter}
           setting={editing}
-          onClose={() => setEditing(undefined)}
+          onClose={() => {
+            setEditing(undefined)
+            alter.reset()
+          }}
         />
       )}
     </>

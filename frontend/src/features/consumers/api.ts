@@ -1,11 +1,12 @@
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
+import type { Config } from '@/features/brokers/api'
 import { api } from '@/lib/api'
 
 export interface Group {
   name: string
   /** Stable, Empty, PreparingRebalance, CompletingRebalance, Assigning, Reconciling or Dead. */
   state: string
-  /** "classic" or "consumer", or empty if unknown. */
+  /** "classic", "consumer" or "share", or empty if unknown. */
   type: string
   /** "consumer" for consumers, "connect" for Kafka Connect. */
   protocolType: string
@@ -29,12 +30,12 @@ export interface Member {
 export interface GroupOffset {
   topic: string
   partition: number
-  /** Null if the group has not committed an offset yet. */
+  /** Null if the group has not committed an offset yet. For a share group, all messages before it are done. */
   committed: number | null
   /** The offset of the next message, or null if unknown. */
   end: number | null
   lag: number | null
-  /** The member that reads it, or empty. */
+  /** The member that reads it, or empty. Always empty for share groups, where several can. */
   member: string
 }
 
@@ -106,6 +107,25 @@ export const groupQuery = (cluster: string, group: string) =>
     refetchInterval: 5_000,
     retry: false,
   })
+
+export const groupConfigsQuery = (cluster: string, group: string) =>
+  queryOptions({
+    queryKey: ['cluster', cluster, 'group', group, 'configs'],
+    queryFn: ({ signal }) => api<Config[]>(`${groupPath(cluster, group)}/configs`, { signal }),
+    staleTime: 30_000,
+    retry: false,
+  })
+
+export function useAlterGroup(cluster: string, group: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { set?: Record<string, string>; reset?: string[] }) =>
+      api<void>(`${groupPath(cluster, group)}/configs`, { method: 'PATCH', body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['cluster', cluster, 'group', group] }),
+  })
+}
+
+export const isShare = (group: Pick<Group, 'type'>) => group.type === 'share'
 
 export const usePreviewReset = (cluster: string, group: string) =>
   useMutation({

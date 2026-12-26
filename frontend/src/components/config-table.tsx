@@ -13,6 +13,7 @@ const sources: Record<Config['source'], string> = {
   dynamic_broker: 'Set on this broker',
   dynamic_cluster: 'Set for all brokers',
   topic: 'Set on this topic',
+  group: 'Set on this group',
   other: 'Other',
 }
 
@@ -31,7 +32,7 @@ interface Props {
   onEdit?: (config: Config) => void
 }
 
-/** Settings of a broker or topic, with search by name or value. */
+/** Settings of a broker, topic or group, with search by name or value. */
 export function ConfigTable({ configs, onEdit }: Props) {
   const [search, setSearch] = useState('')
   const [changedOnly, setChangedOnly] = useState(false)

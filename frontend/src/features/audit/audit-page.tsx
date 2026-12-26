@@ -48,6 +48,7 @@ const actions: Record<string, string> = {
   'topic.purge': 'Purge topic',
   'topic.partitions': 'Add partitions',
   'topic.settings': 'Change topic settings',
+  'group.settings': 'Change group settings',
   'group.reset': 'Reset offsets',
   'group.delete': 'Delete consumer group',
   'message.send': 'Send message',

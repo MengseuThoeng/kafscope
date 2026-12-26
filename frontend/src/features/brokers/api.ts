@@ -42,8 +42,8 @@ export interface Config {
   name: string
   value: string | null
   sensitive: boolean
-  source: 'default' | 'static' | 'dynamic_broker' | 'dynamic_cluster' | 'topic' | 'other'
-  /** What applies when a topic does not set its own value, or null if Kafka did not tell. */
+  source: 'default' | 'static' | 'dynamic_broker' | 'dynamic_cluster' | 'topic' | 'group' | 'other'
+  /** What applies when a topic or group does not set its own value, or null if Kafka did not tell. */
   default: string | null
 }
 

@@ -1,22 +1,21 @@
+import type { UseMutationResult } from '@tanstack/react-query'
 import { useState, type SubmitEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { FormDialog } from '@/components/ui/dialog'
 import { Field, Input } from '@/components/ui/field'
 import type { Config } from '@/features/brokers/api'
 import { explainSetting } from '@/lib/format'
-import { useAlterTopic } from './api'
 
 interface Props {
-  clusterId: string
-  topic: string
+  /** Saves the setting of the topic or group. */
+  alter: UseMutationResult<void, Error, { set?: Record<string, string>; reset?: string[] }>
   setting: Config
   onClose: () => void
 }
 
-export function EditSettingDialog({ clusterId, topic, setting, onClose }: Props) {
-  const alter = useAlterTopic(clusterId, topic)
+export function EditSettingDialog({ alter, setting, onClose }: Props) {
   const [value, setValue] = useState(setting.value ?? '')
-  const isSet = setting.source === 'topic'
+  const isSet = setting.source === 'topic' || setting.source === 'group'
   const meaning = explainSetting(setting.name, value)
 
   const submit = (e: SubmitEvent) => {

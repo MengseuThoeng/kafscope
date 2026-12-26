@@ -6,7 +6,7 @@ import { Table } from '@/components/ui/table'
 import { CurrentCluster } from '@/features/clusters/cluster-label'
 import { formatNumber, plural } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { usePreviewReset, useResetOffsets, type GroupDetails, type OffsetChange, type Reset, type ResetTo } from './api'
+import { isShare, usePreviewReset, useResetOffsets, type GroupDetails, type OffsetChange, type Reset, type ResetTo } from './api'
 
 const targets: [ResetTo, string][] = [
   ['earliest', 'The oldest message'],
@@ -55,6 +55,8 @@ export function ResetDialog({ clusterId, group, onClose, onReset }: Props) {
     ...(to === 'time' && value && { time: new Date(value).toISOString() }),
   }
   const shown = previewed?.request === JSON.stringify(request) ? previewed.changes : undefined
+  const share = isShare(group)
+  const moves = (c: OffsetChange) => c.new !== c.current || (share && !untouched(group, c))
   const moving = shown?.filter(moves) ?? []
   const needsValue = to === 'offset' || to === 'shift' || to === 'time'
   const error = shown ? reset.error : preview.error
@@ -176,7 +178,7 @@ export function ResetDialog({ clusterId, group, onClose, onReset }: Props) {
             )}
           </div>
 
-          {shown && <Preview changes={shown} />}
+          {shown && <Preview all={shown} changes={moving} share={share} />}
           {moving.length > 0 && (
             <Field
               label="Type the group name to confirm"
@@ -224,11 +226,14 @@ export function ResetDialog({ clusterId, group, onClose, onReset }: Props) {
   )
 }
 
-const moves = (c: OffsetChange) => c.new !== c.current
+/** In a share group, messages after the start offset can be done already. A reset brings them back even if the start stays. */
+function untouched(group: GroupDetails, c: OffsetChange) {
+  const o = group.offsets.find((o) => o.topic === c.topic && o.partition === c.partition)
+  return !!o && o.committed !== null && o.end !== null && o.lag === o.end - o.committed
+}
 
 /** Lists only the partitions that move. */
-function Preview({ changes: all }: { changes: OffsetChange[] }) {
-  const changes = all.filter(moves)
+function Preview({ all, changes, share }: { all: OffsetChange[]; changes: OffsetChange[]; share: boolean }) {
   const staying = all.length - changes.length
   if (changes.length === 0) {
     return (
@@ -254,7 +259,9 @@ function Preview({ changes: all }: { changes: OffsetChange[] }) {
     <div role="status">
       <p className="mb-2 leading-relaxed">
         Moves {plural(changes.length, 'partition')}.{' '}
-        {effects ? `The group will ${effects}.` : 'The partitions with an offset stay where they are.'}
+        {share
+          ? 'The group gets every message from the new offset on, also those that are done already, and skips the ones before it.'
+          : effects ? `The group will ${effects}.` : 'The partitions with an offset stay where they are.'}
         {clamped && ' Some offsets did not exist, so they move to the nearest one that does.'}
         {staying > 0 && ` ${plural(staying, 'other partition')} ${staying === 1 ? 'stays' : 'stay'} where ${staying === 1 ? 'it is' : 'they are'}.`}
       </p>
