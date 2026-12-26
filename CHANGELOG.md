@@ -2,6 +2,11 @@
 
 Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
 
+## Unreleased
+
+- **ACLs**: a new page that shows who may do what in Kafka, and an ACLs tab on topics and consumer groups with every rule that counts for them. Admins can add permissions, with a form for consumers and producers and a review before anything changes, and remove them.
+- The sample Kafka now checks permissions and has a few made-up ones. Nothing is refused, because clients without a login are super users there.
+
 ## 0.9.0 - 2026-12-26
 
 - **Schemas**: a new page for clusters with a Schema Registry. Search the schemas, see their versions and compare two of them. Add a schema or a new version, with a check for what it would break, change the compatibility rule, and delete a version or a schema.

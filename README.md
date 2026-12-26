@@ -14,6 +14,7 @@ Kafscope — a UI for Apache Kafka. Open source, one small binary, and built to 
 - **Dead letters**: see why messages failed, and send them back to their topic after a preview.
 - **Kafka Connect**: create and edit connectors such as Debezium in a form that knows their settings, read why one failed, and restart, pause or stop it.
 - **Consumer groups**: lag by partition, members, and resetting offsets with a preview of every change.
+- **ACLs**: see who may read or write a topic, and give an application the permissions it needs after a review of what changes.
 - **Lag history and alerts**: a chart of how far behind each group is, and a message in Slack, Discord or your own service when it is too far behind.
 - **Send messages** with a key, headers and a chosen partition, or copy an existing message into a new one.
 - **Login and roles**: give each person an account as viewer, editor or admin, with another role on single clusters if you like, and see who changed what in the audit log.
@@ -187,6 +188,16 @@ Create it, and the rows show up in the topic `shop.public.customers`. Open **Liv
 docker compose exec postgres psql -U shop -c "UPDATE customers SET city = 'Kep' WHERE id = 1"
 ```
 
+## ACLs
+
+ACLs are Kafka's own permissions: which application may read or write which topic. They have nothing to do with the [accounts in Kafscope](#login-roles-and-the-audit-log). The **ACLs** page lists them, and topics and consumer groups have an **ACLs** tab with every rule that counts for them, also rules for all topics or for the start of a name.
+
+Admins can add and remove permissions. For an application that reads or sends messages, enter its user and topic, and Kafscope picks the operations. Before anything changes, a review shows the rules and warns, for example if they shut out everyone else.
+
+- The cluster needs an authorizer (`authorizer.class.name`). Without one, Kafka lets everyone do everything, and the page says so.
+- The Kafka user of the connection needs `Describe` on the cluster to list ACLs and `Alter` to change them.
+- Super users are set on the brokers, so they are not in the list.
+
 ## Login, roles and the audit log
 
 Login is off at first, and everyone who can open Kafscope can do everything. Turn it on with **Set up login** in the menu at the top of the sidebar. That creates the first admin, who then adds the others under **Users**.
@@ -196,7 +207,7 @@ Login is off at first, and everyone who can open Kafscope can do everything. Tur
 | No access | See nothing of the cluster, not even its name |
 | Viewer | See everything in the cluster, including messages, and export them |
 | Editor | Also send messages, and change topics, consumer groups, schemas, connectors and alerts |
-| Admin | Also manage cluster connections, users and notifications, and read the audit log |
+| Admin | Also change ACLs, manage cluster connections, users and notifications, and read the audit log |
 
 The server checks the role on every request. A read-only cluster refuses changes from everyone, also from admins.
 
@@ -281,7 +292,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, the checks and how release
 | Keys | Action |
 |---|---|
 | `/` or `Ctrl K` | Search |
-| `g` then `b`, `t`, `c`, `a`, `m`, `s` or `k` | Go to brokers, topics, consumers, alerts, messages, schemas or Connect |
+| `g` then `b`, `t`, `c`, `a`, `m`, `l`, `s` or `k` | Go to brokers, topics, consumers, alerts, messages, ACLs, schemas or Connect |
 | `j` and `k` | Next and previous message in the message panel |
 | `Ctrl Enter` | Send, in the send message dialog |
 

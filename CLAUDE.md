@@ -42,6 +42,7 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - Never cancel a fetch that Kafka is holding open: the client then closes the connection, and other requests on it fail. `fetchOnce` lets sent requests finish.
 - Consumer groups (`internal/kafka/groups.go`) get their lag from `kadm.Lag`, which covers both the classic and the newer consumer protocol. `service.Groups` caches the list per cluster for 5 seconds and clears it after every change.
 - Kafka only changes the offsets of a group without members. A reset is previewed first (`/reset/preview`), every new offset lies between the first and next offset of its partition, and the server checks the typed group name.
+- ACLs (`internal/kafka/acls.go`) use Kafka's names, and `service.ACLs` joins those that only differ in their operation into one `ACLRule`. Only admins change them, because ACLs decide who gets at the data. `/acls/check` gives the warnings before a change. Kafka silently takes rules that never match, such as `orders-*` or a host name, so `checkRules` refuses them. Never let ANY or MATCH into a deletion (`ACL.codes`).
 - Sending (`internal/kafka/produce.go`) uses one producer per cluster, started on first use and closed with its client. Keys pick the partition as Kafka's Java producer does, acks are from all in-sync replicas, and it never creates topics or writes to internal ones.
 - Dead letters: `internal/kafka/failure.go` knows the failure headers of each framework, and sets `Message.Failure`. `ReadAt` reads the selected messages by position (at most 1,000 and 50 MB), so their bytes never pass through the browser. `planResend` in `internal/service/resend.go` is shared by the preview and the sending.
 - Kafka refuses a whole batch for one bad message, so `ProduceAll` sends refused ones again alone.
@@ -49,7 +50,7 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - `service.Monitor` runs in the background, without a user. Every minute it reads the groups of all clusters, saves their lag (`internal/store/lag.go`) and checks the alert rules (`alerts.go`). Unknown lag is not recorded, and neither starts nor ends an alert.
 - An alert is stored, with whether people were told about its start and end, so a restart sends nothing twice. `internal/alert` sends webhooks. Their address is a secret: never put it in a response, log or error.
 - The lag chart (`lag-chart.tsx`) is plain SVG. Its line uses the `chart` color token, because the yellow means a warning.
-- Login is off until the first user exists, and everyone acts as an admin until then. `internal/api/auth.go` checks sessions and roles: every request that is not a GET needs an editor, and connections, users and the audit log need an admin. `TestEveryRouteNeedsItsRole` lists each route with its role, so add new ones there.
+- Login is off until the first user exists, and everyone acts as an admin until then. `internal/api/auth.go` checks sessions and roles: every request that is not a GET needs an editor, and ACL changes, connections, users and the audit log need an admin. `TestEveryRouteNeedsItsRole` lists each route with its role, so add new ones there.
 - A user has one role for all clusters and may have others on single ones (`account.User.On`). `clusterAccess` checks them for every route below `/clusters`, and `Clusters.Get`, `Clusters.List`, `writable` and `editable` check the user in the context again. A hidden cluster answers like one that does not exist. Without a user in the context, as in the monitor, everything is allowed.
 - `service.Audit` records changes. `Connections.write` takes the event, and `f` may fill in its details. Never put message contents or secrets in it. The names of actions are in `audit-page.tsx`.
 - `service.WithActor` puts the user into the context. Live views check the session and the roles again every 15 seconds.
@@ -129,5 +130,6 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] Release 0.8
 - [x] 19 Schemas page: versions, compare, compatibility, add and delete
 - [x] Release 0.9
+- [x] 20 ACLs: list, add with a review, remove, tabs on topics and groups
 
-Later, keep the design open for: ACLs (next), share groups, single sign-on.
+Later, keep the design open for: single sign-on (next), share groups.

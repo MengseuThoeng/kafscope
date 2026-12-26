@@ -101,6 +101,19 @@ seed_connectors() {
   add '{"name":"user-profiles-to-file","config":{"connector.class":"'$file'.FileStreamSinkConnector","tasks.max":"1","file":"/tmp/user-profiles.txt","topics":"user-profiles","key.converter":"org.apache.kafka.connect.json.JsonConverter","key.converter.schemas.enable":"false"}}'
 }
 
+# Permissions of made-up applications. Nobody logs in here, so they only show
+# what the ACLs page looks like.
+seed_acls() {
+  acls() {
+    ./kafka-acls.sh --bootstrap-server "$BOOTSTRAP" --add "$@" >/dev/null || echo "Kafka refused a sample ACL."
+  }
+  acls --allow-principal User:order-service --operation Read --topic orders --group order-service
+  acls --allow-principal User:web-shop --operation Write --topic orders --topic payments
+  acls --allow-principal User:reporting --operation Read --topic '*'
+  acls --allow-principal User:reporting --operation Read --group reporting- --resource-pattern-type prefixed
+  acls --deny-principal User:reporting --operation Read --topic user-profiles
+}
+
 seed_main() {
   create orders 6
   create payments 3
@@ -147,5 +160,10 @@ if [ -n "${REGISTRY:-}" ] && ! ./kafka-topics.sh --bootstrap-server "$BOOTSTRAP"
 fi
 if [ -n "${CONNECT:-}" ]; then
   seed_connectors
+fi
+if ./kafka-acls.sh --bootstrap-server "$BOOTSTRAP" --list 2>/dev/null | grep -q 'principal=User:'; then
+  : # there are some already
+else
+  seed_acls
 fi
 echo "Sample data is ready."
