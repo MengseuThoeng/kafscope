@@ -52,6 +52,8 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - The lag chart (`lag-chart.tsx`) is plain SVG. Its line uses the `chart` color token, because the yellow means a warning.
 - Login is off until the first user exists, and everyone acts as an admin until then. `internal/api/auth.go` checks sessions and roles: every request that is not a GET needs an editor, and ACL changes, connections, users and the audit log need an admin. `TestEveryRouteNeedsItsRole` lists each route with its role, so add new ones there.
 - A user has one role for all clusters and may have others on single ones (`account.User.On`). `clusterAccess` checks them for every route below `/clusters`, and `Clusters.Get`, `Clusters.List`, `writable` and `editable` check the user in the context again. A hidden cluster answers like one that does not exist. Without a user in the context, as in the monitor, everything is allowed.
+- Single sign-on: `internal/sso` speaks OpenID Connect (go-oidc, with PKCE, state and nonce), and `service/sso.go` finds or creates the user. `User.SSO` is the issuer and subject. Never match accounts by name or email. With SSO configured, login is always on and `/setup` is refused. Group roles are set at each sign-in, and may leave no admin on purpose.
+- The provider may be down when Kafscope starts, so `Discover` is tried again at each sign-in. The `kafscope_sso` cookie is SameSite Lax, because the callback comes from another site, and the session cookie stays Strict. Failures go to `/?sso=<code>`, with the words in `auth-gate.tsx` and the details in the log. `ssotest` is a fake provider for tests.
 - `service.Audit` records changes. `Connections.write` takes the event, and `f` may fill in its details. Never put message contents or secrets in it. The names of actions are in `audit-page.tsx`.
 - `service.WithActor` puts the user into the context. Live views check the session and the roles again every 15 seconds.
 - Brokers confirm changes before they apply them. Wait with `await` in `internal/service/topics.go`, so the next page load shows the change.
@@ -80,7 +82,7 @@ scripts/smoke-test.sh <image>      # checks that an image becomes healthy
 
 CI (`.github/workflows/ci.yml`) runs all checks, with `-race` and govulncheck, and smoke-tests the image. Pushing a tag `v*` runs `release.yml`: binaries on GitHub Releases with the notes from `CHANGELOG.md`, and the image on `ghcr.io/mengseuthoeng/kafscope`. Add a changelog section before tagging.
 
-Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from the host. The Schema Registry is at `schema-registry:8081` and `localhost:28081`, Kafka Connect at `connect:8083` and `localhost:28083`. It is built from `docker/connect.Dockerfile`, which adds Debezium. PostgreSQL is at `postgres:5432` and `localhost:25432`.
+Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from the host. The Schema Registry is at `schema-registry:8081` and `localhost:28081`, Kafka Connect at `connect:8083` and `localhost:28083`. `docker-compose.sso.yml` adds a sample Keycloak at `keycloak.localhost:28090`. Connect is built from `docker/connect.Dockerfile`, which adds Debezium. PostgreSQL is at `postgres:5432` and `localhost:25432`.
 
 ## Conventions
 
@@ -132,5 +134,6 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] Release 0.9
 - [x] 20 ACLs: list, add with a review, remove, tabs on topics and groups
 - [x] Release 0.10
+- [x] 21 Single sign-on: OpenID Connect, roles from groups
 
-Later, keep the design open for: single sign-on (next), share groups.
+Later, keep the design open for: share groups (next).

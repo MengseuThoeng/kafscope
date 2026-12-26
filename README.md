@@ -18,6 +18,7 @@ Kafscope — a UI for Apache Kafka. Open source, one small binary, and built to 
 - **Lag history and alerts**: a chart of how far behind each group is, and a message in Slack, Discord or your own service when it is too far behind.
 - **Send messages** with a key, headers and a chosen partition, or copy an existing message into a new one.
 - **Login and roles**: give each person an account as viewer, editor or admin, with another role on single clusters if you like, and see who changed what in the audit log.
+- **Single sign-on** with Google, Microsoft, Keycloak or any other OpenID Connect provider, with roles from their groups.
 
 Everything is keyboard friendly: `/` searches, `g` then a letter changes page.
 
@@ -217,6 +218,8 @@ The roles belong to the cluster in Kafscope. If you rename one that is [set by e
 
 To have login on from the first start, set `KAFSCOPE_ADMIN_USERNAME` and `KAFSCOPE_ADMIN_PASSWORD`. They create the first admin and are ignored once there is a user.
 
+To let people use their company account instead, see [Single sign-on](#single-sign-on).
+
 If nobody can sign in anymore, give a user a new password from the command line. It is printed once:
 
 ```
@@ -270,6 +273,49 @@ Saved passwords and private keys are encrypted. The key is `secret.key` in the d
 
 The API only answers to `localhost` and IP addresses, which stops other websites from reaching it through your browser. Add your own host name to `KAFSCOPE_ALLOWED_HOSTS` if you use one.
 
+## Single sign-on
+
+People can sign in with their company account through OpenID Connect. Register Kafscope with your provider as a web application, with this redirect address:
+
+```
+https://kafscope.example.com/api/v1/session/sso/callback
+```
+
+Then start Kafscope with these settings. Login is on from then, also without any users.
+
+```
+KAFSCOPE_URL=https://kafscope.example.com
+KAFSCOPE_OIDC_NAME=Keycloak
+KAFSCOPE_OIDC_ISSUER=https://login.example.com/realms/main
+KAFSCOPE_OIDC_CLIENT_ID=kafscope
+KAFSCOPE_OIDC_CLIENT_SECRET=...
+KAFSCOPE_OIDC_ADMIN_GROUPS=platform
+KAFSCOPE_OIDC_EDITOR_GROUPS=backend,data
+KAFSCOPE_OIDC_VIEWER_GROUPS=support
+```
+
+**With groups**, the provider decides about the main role each time someone signs in. The highest role counts, and people in none of the groups get `KAFSCOPE_OIDC_DEFAULT_ROLE`, which is no access unless you change it. Admins can still give someone a role on single clusters.
+
+**Without groups**, new people start with the default role and an admin gives them another one under **Users**. For the first admin, also set `KAFSCOPE_ADMIN_USERNAME` and `KAFSCOPE_ADMIN_PASSWORD`.
+
+| Provider | Issuer | Good to know |
+|---|---|---|
+| Keycloak | `https://<host>/realms/<realm>` | Add a *Group Membership* mapper with the claim name `groups` to the client. For roles instead of groups, set `KAFSCOPE_OIDC_GROUPS_CLAIM`, for example to `realm_access.roles`, and add them to the ID token. |
+| Microsoft Entra ID | `https://login.microsoftonline.com/<tenant ID>/v2.0` | Use app roles with `KAFSCOPE_OIDC_GROUPS_CLAIM=roles`, or add the groups claim and use the IDs of the groups. Microsoft [leaves groups out](https://learn.microsoft.com/en-us/security/zero-trust/develop/configure-tokens-group-claims-app-roles) for people in more than 200, so choose *Groups assigned to the application*. Leave `KAFSCOPE_OIDC_EMAIL_DOMAINS` out, because Microsoft doesn't say whether an address is verified. |
+| Google | `https://accounts.google.com` | `KAFSCOPE_OIDC_EMAIL_DOMAINS` is required, or anyone with a Google account could sign in. Google sends no groups, so give people their role under **Users**. |
+
+- Accounts with a password keep working, and someone who signs in with single sign-on never gets one of them, also not with the same name.
+- A session lasts 12 hours at most, and then it is one click to sign in again. Someone who lost their company account or a group keeps what they had until then. To cut them off at once, delete them under **Users**.
+- If it doesn't work, the reason is in the log of Kafscope.
+
+To try it on your computer with a sample Keycloak:
+
+```
+docker compose -f docker-compose.yml -f docker-compose.sso.yml up --build
+```
+
+Sign in as `ada` (admin), `eli` (editor), `vic` (viewer) or `nia` (no access). The password is the same as the name.
+
 ## Settings
 
 | Variable | Default | Meaning |
@@ -279,6 +325,15 @@ The API only answers to `localhost` and IP addresses, which stops other websites
 | `KAFSCOPE_SECRET_KEY` | A generated key file | Encrypts saved passwords, 16 characters or more |
 | `KAFSCOPE_ALLOWED_HOSTS` | None | Extra host names for the UI, separated by commas |
 | `KAFSCOPE_ADMIN_USERNAME`, `KAFSCOPE_ADMIN_PASSWORD` | None | Turn on login with this admin, if there are no users yet |
+| `KAFSCOPE_URL` | None | The address people open Kafscope with. Needed for single sign-on |
+| `KAFSCOPE_OIDC_ISSUER` | None | Address of the provider. Turns on [single sign-on](#single-sign-on) |
+| `KAFSCOPE_OIDC_CLIENT_ID`, `KAFSCOPE_OIDC_CLIENT_SECRET` | None | What the provider gave you for Kafscope |
+| `KAFSCOPE_OIDC_NAME` | `single sign-on` | The name on the button, as in "Sign in with Google" |
+| `KAFSCOPE_OIDC_ADMIN_GROUPS`, `_EDITOR_GROUPS`, `_VIEWER_GROUPS` | None | Groups for each role, separated by commas |
+| `KAFSCOPE_OIDC_DEFAULT_ROLE` | `none` | Role without any of these groups: `none`, `viewer` or `editor` |
+| `KAFSCOPE_OIDC_GROUPS_CLAIM` | `groups` | Where the provider puts the groups |
+| `KAFSCOPE_OIDC_EMAIL_DOMAINS` | Everyone the provider lets in | Only allow verified email addresses of these domains |
+| `KAFSCOPE_OIDC_SCOPES` | `openid profile email` | What to ask the provider for |
 | `KAFSCOPE_AUDIT_DAYS` | `365` | How many days the audit log goes back |
 | `KAFSCOPE_LAG_DAYS` | `7` | How many days the lag history goes back, up to 365. 0 turns off history and alerts |
 | `KAFSCOPE_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |

@@ -1,0 +1,119 @@
+{
+  "realm": "kafscope",
+  "enabled": true,
+  "sslRequired": "none",
+  "groups": [
+    {
+      "name": "kafka-admins"
+    },
+    {
+      "name": "kafka-editors"
+    },
+    {
+      "name": "kafka-viewers"
+    }
+  ],
+  "users": [
+    {
+      "username": "ada",
+      "enabled": true,
+      "email": "ada@example.com",
+      "emailVerified": true,
+      "firstName": "Ada",
+      "lastName": "Example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "ada",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/kafka-admins"
+      ]
+    },
+    {
+      "username": "eli",
+      "enabled": true,
+      "email": "eli@example.com",
+      "emailVerified": true,
+      "firstName": "Eli",
+      "lastName": "Example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "eli",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/kafka-editors"
+      ]
+    },
+    {
+      "username": "vic",
+      "enabled": true,
+      "email": "vic@example.com",
+      "emailVerified": true,
+      "firstName": "Vic",
+      "lastName": "Example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "vic",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/kafka-viewers"
+      ]
+    },
+    {
+      "username": "nia",
+      "enabled": true,
+      "email": "nia@example.com",
+      "emailVerified": true,
+      "firstName": "Nia",
+      "lastName": "Example",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "nia",
+          "temporary": false
+        }
+      ],
+      "groups": []
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "kafscope",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "only-for-trying-kafscope",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:8080/api/v1/session/sso/callback"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ]
+}

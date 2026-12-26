@@ -2,6 +2,11 @@
 
 Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
 
+## Unreleased
+
+- **Single sign-on**: people can sign in with Google, Microsoft, Keycloak or any other OpenID Connect provider, and their groups there can decide about their role. Accounts with a password keep working. Try it with `docker-compose.sso.yml`.
+- The database changes on the first start. Version 0.10 can't be used with it anymore, so copy the data folder first if you may want to go back.
+
 ## 0.10.0 - 2026-12-26
 
 - **ACLs**: a new page that shows who may do what in Kafka, and an ACLs tab on topics and consumer groups with every rule that counts for them. Admins can add permissions, with a form for consumers and producers and a review before anything changes, and remove them.

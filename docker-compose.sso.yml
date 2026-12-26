@@ -1,0 +1,36 @@
+# Adds Keycloak, to try single sign-on on your computer:
+#   docker compose -f docker-compose.yml -f docker-compose.sso.yml up --build
+# The accounts and secrets are for this only. Never use them anywhere else.
+services:
+  kafscope:
+    environment:
+      KAFSCOPE_URL: http://localhost:8080
+      KAFSCOPE_OIDC_NAME: Keycloak
+      KAFSCOPE_OIDC_ISSUER: http://keycloak.localhost:28090/realms/kafscope
+      KAFSCOPE_OIDC_CLIENT_ID: kafscope
+      KAFSCOPE_OIDC_CLIENT_SECRET: only-for-trying-kafscope
+      KAFSCOPE_OIDC_ADMIN_GROUPS: kafka-admins
+      KAFSCOPE_OIDC_EDITOR_GROUPS: kafka-editors
+      KAFSCOPE_OIDC_VIEWER_GROUPS: kafka-viewers
+    depends_on:
+      keycloak:
+        condition: service_healthy
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    command: ["start-dev", "--import-realm", "--http-port=28090", "--health-enabled=true"]
+    ports: ["127.0.0.1:28090:28090"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    volumes: ["./docker/keycloak.json:/opt/keycloak/data/import/kafscope.json:ro"]
+    # Browsers find *.localhost on this computer. In the network it is this
+    # container, so both use the same address, as single sign-on needs it.
+    networks:
+      default:
+        aliases: [keycloak.localhost]
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
