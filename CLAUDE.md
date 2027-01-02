@@ -38,6 +38,7 @@ Some libraries only arrive with the phase that needs them. Check `backend/go.mod
 - Creating and editing connectors is in `internal/kafka/connect_edit.go`. Connectors rarely say which settings are required, so `ConnectorSettings` lets Kafka Connect check an empty one and takes what it misses.
 - A hidden setting is sent back as `keep`. `resolve` fills in its value, and refuses that if an address changed (`addressKey`), also for a check, because checks log in to databases. Kafka Connect repeats values in errors: pass them as `secrets` to `send`, which hides them.
 - A restarted task counts as running for a moment before it fails again, so `service.Connect` waits a second before it reads the state.
+- Debezium's change events are read in the browser (`features/messages/change.ts`), from the same text that the value shows. `jsonFields` keeps large numbers exact. An event that is cut off in the list shows as plain text there, and in full in the panel.
 - Live tail (`internal/kafka/tail.go`) reads each leader in its own loop on its own connections, and streams over SSE whose event IDs resume it. At most 20 are open, and a browser gets at most 2,000 messages a second.
 - Never cancel a fetch that Kafka is holding open: the client then closes the connection, and other requests on it fail. `fetchOnce` lets sent requests finish.
 - Consumer groups (`internal/kafka/groups.go`) get their lag from `kadm.Lag`, which covers both the classic and the newer consumer protocol. `service.Groups` caches the list per cluster for 5 seconds and clears it after every change.
