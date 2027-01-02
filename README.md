@@ -18,6 +18,7 @@ Kafscope — a UI for Apache Kafka. Open source, one small binary, and built to 
 - **Brokers**: health, the controller, disk use, and partitions that are offline or out of sync.
 - **Topics**: search, create, change settings, add partitions, purge and delete.
 - **Messages**: browse by time or offset, search the text or by field, export to JSON or CSV, read JSON with exact 64-bit numbers, and watch new messages arrive live.
+- **Row changes**: messages from Debezium show what was inserted, updated or deleted, with each field before and after.
 - **Schema Registry**: read, search and export Avro, Protobuf and JSON Schema messages as JSON. See the versions of a schema, compare them, and add new ones after a compatibility check.
 - **Dead letters**: see why messages failed, and send them back to their topic after a preview.
 - **Kafka Connect**: create and edit connectors such as Debezium in a form that knows their settings, read why one failed, and restart, pause or stop it.
@@ -197,6 +198,8 @@ Create it, and the rows show up in the topic `shop.public.customers`. Open **Liv
 ```
 docker compose exec postgres psql -U shop -c "UPDATE customers SET city = 'Kep' WHERE id = 1"
 ```
+
+The message shows the city before and after. For that, PostgreSQL has to send the old values too: the sample table is set to `REPLICA IDENTITY FULL`. Without it, Kafscope only shows the new row.
 
 ## Share groups
 

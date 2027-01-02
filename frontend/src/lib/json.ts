@@ -41,3 +41,29 @@ export function formatJson(text: string): Token[] | null {
   })
   return out
 }
+
+/**
+ * The fields of a JSON object with their values as compact JSON, exactly as they were written.
+ * Returns null if the text is not a JSON object.
+ */
+export function jsonFields(text: string): Map<string, string> | null {
+  try {
+    JSON.parse(text)
+  } catch {
+    return null
+  }
+  const parts = text.match(pattern) ?? []
+  if (parts[0] !== '{') return null
+  const fields = new Map<string, string>()
+  // After the brace, each field is its name, a colon, its value, and a comma or the last brace.
+  for (let i = 1; i < parts.length - 1; i++) {
+    const name = JSON.parse(parts[i]!) as string
+    const start = (i += 2)
+    for (let depth = 0; i < parts.length - 1 && (depth > 0 || parts[i] !== ','); i++) {
+      if (parts[i] === '{' || parts[i] === '[') depth++
+      if (parts[i] === '}' || parts[i] === ']') depth--
+    }
+    fields.set(name, parts.slice(start, i).join(''))
+  }
+  return fields
+}

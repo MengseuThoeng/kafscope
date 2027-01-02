@@ -9,6 +9,7 @@ import { clustersQuery } from '@/features/clusters/api'
 import { clusterPath } from '@/features/clusters/current-cluster'
 import { formatBytes, formatTime } from '@/lib/format'
 import { messageQuery, type Failure, type Message } from './api'
+import { ChangeView } from './change-view'
 import { DataView } from './data-view'
 
 interface Props {
@@ -122,6 +123,7 @@ export function MessagePanel({ clusterId, topic, message, onPrevious, onNext, on
               </p>
             )}
             {m.failure && <FailureView clusterId={clusterId} failure={m.failure} />}
+            <ChangeView data={m.value} />
             <DataView label="Key" data={m.key} none="This message has no key." hasRegistry={hasRegistry} />
             <DataView
               label="Value"

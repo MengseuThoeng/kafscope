@@ -3,6 +3,7 @@ import { Table } from '@/components/ui/table'
 import { formatTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import type { Failure, Message } from './api'
+import { ValuePreview } from './change-view'
 import { DataPreview } from './data-view'
 
 export const idOf = (m: Message) => `${m.partition}/${m.offset}`
@@ -119,7 +120,7 @@ export function MessageTable({ messages, selected, onSelect, highlightNew, check
                 </td>
               )}
               <td className="truncate">
-                <DataPreview data={m.value} />
+                <ValuePreview data={m.value} />
               </td>
             </tr>
           ))}
