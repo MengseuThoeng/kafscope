@@ -1,6 +1,7 @@
 name: Release
 
-# Pushing a tag such as v0.1.0 publishes binaries and the container image.
+# Pushing a tag such as v0.1.0, or publishing a release with a new one on GitHub,
+# publishes binaries and the container image.
 on:
   push:
     tags: ["v*"]
@@ -39,7 +40,13 @@ jobs:
         run: |
           prerelease=""
           case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" dist/* --title "Kafscope $GITHUB_REF_NAME" --notes-file notes.md $prerelease
+          # Publishing on GitHub's Releases page creates the tag, so the release is already there.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+            gh release edit "$GITHUB_REF_NAME" --title "Kafscope $GITHUB_REF_NAME" --notes-file notes.md $prerelease
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --title "Kafscope $GITHUB_REF_NAME" --notes-file notes.md $prerelease
+          fi
 
   image:
     runs-on: ubuntu-latest
