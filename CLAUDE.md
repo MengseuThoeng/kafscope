@@ -141,5 +141,7 @@ Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from t
 - [x] Release 0.11
 - [x] 22 Share groups: lag, settings, reset, dead letters
 - [x] Release 0.12
+- [x] 23 Row changes: Debezium messages with the fields before and after
+- [x] Release 0.13
 
 All planned phases are done. The README screenshots are in `docs/screenshots`, made with sample data in dark and light. Next: a polish round with real users, then 1.0.

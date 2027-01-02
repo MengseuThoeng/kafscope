@@ -2,7 +2,7 @@
 
 Kafscope follows [semantic versioning](https://semver.org). Below 1.0, a minor version may change settings or the API.
 
-## Unreleased
+## 0.13.0 - 2027-01-02
 
 - **Row changes**: messages from Debezium say what happened to the row. The list shows an update as `city: "Phnom Penh" → "Kep"`, and the message panel compares the fields before and after. It works with JSON, with or without the schema in it, and with Avro.
 - Long header values in the message panel wrap between words, not inside them.
