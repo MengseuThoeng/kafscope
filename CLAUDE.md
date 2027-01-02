@@ -83,7 +83,7 @@ scripts/build-release.sh v0.1.0    # release archives in dist/
 scripts/smoke-test.sh <image>      # checks that an image becomes healthy
 ```
 
-CI (`.github/workflows/ci.yml`) runs all checks, with `-race` and govulncheck, and smoke-tests the image. Pushing a tag `v*` runs `release.yml`: binaries on GitHub Releases with the notes from `CHANGELOG.md`, and the image on `ghcr.io/mengseuthoeng/kafscope`. Add a changelog section before tagging.
+CI (`.github/workflows/ci.yml`) runs all checks, with `-race` and govulncheck, and smoke-tests the image. Pushing a tag `v*` runs `release.yml`: binaries on GitHub Releases with the notes from `CHANGELOG.md`, and the image on `ghcr.io/mengseuthoeng/kafscope`. A release published on GitHub with a new tag does the same: the workflow then adds the binaries and notes to it. Add a changelog section before tagging.
 
 Kafka is at `kafka:9092` inside the compose network and `localhost:29092` from the host. The Schema Registry is at `schema-registry:8081` and `localhost:28081`, Kafka Connect at `connect:8083` and `localhost:28083`. `docker-compose.sso.yml` adds a sample Keycloak at `keycloak.localhost:28090`. Connect is built from `docker/connect.Dockerfile`, which adds Debezium. PostgreSQL is at `postgres:5432` and `localhost:25432`.
 

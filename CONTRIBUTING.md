@@ -53,6 +53,8 @@ Keep commits small, with a message that says what changes and why.
    git push origin v0.2.0
    ```
 
+   Without a terminal, use the Releases page on GitHub: draft a new release, create the tag `v0.2.0` on `main` and publish it. Leave the title and the notes empty, because the workflow fills them in.
+
 The release workflow then:
 
 - builds the binaries for Linux, macOS and Windows, on amd64 and arm64;
